@@ -1,0 +1,241 @@
+import cors from "@fastify/cors";
+import {
+  createMonitorRequestSchema,
+  createUserRequestSchema,
+  healthResponseSchema,
+  loginRequestSchema,
+  type PublicUser
+} from "@uptime-clanker/shared";
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest
+} from "fastify";
+import { randomUUID } from "node:crypto";
+import { ZodError } from "zod";
+import {
+  signAuthToken,
+  verifyAuthToken,
+  type AuthClaims
+} from "../auth/jwt.js";
+import { hashPassword, verifyPassword } from "../auth/password.js";
+import type { ApiConfig } from "../config.js";
+import type { MonitorRepository } from "../repositories/monitors.js";
+import type { UserRepository } from "../repositories/users.js";
+
+type Dependencies = {
+  config: ApiConfig;
+  users: UserRepository;
+  monitors: MonitorRepository;
+};
+
+declare module "fastify" {
+  interface FastifyRequest {
+    auth: AuthClaims;
+  }
+}
+
+function publicUser(user: PublicUser): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    disabled: user.disabled,
+    createdAt: user.createdAt
+  };
+}
+
+function error(
+  reply: FastifyReply,
+  statusCode: number,
+  code: string,
+  message: string
+) {
+  return reply.status(statusCode).send({ error: { code, message } });
+}
+
+async function requireAuth(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  config: ApiConfig
+): Promise<void> {
+  const header = request.headers.authorization;
+  const token = header?.startsWith("Bearer ")
+    ? header.slice("Bearer ".length)
+    : null;
+
+  if (!token) {
+    error(reply, 401, "unauthorized", "Missing bearer token");
+    return;
+  }
+
+  try {
+    request.auth = await verifyAuthToken(token, config.jwtSecret);
+  } catch (_err) {
+    error(reply, 401, "unauthorized", "Invalid bearer token");
+  }
+}
+
+async function requireAdmin(request: FastifyRequest, reply: FastifyReply) {
+  if (request.auth.role !== "admin") {
+    error(reply, 403, "forbidden", "Admin access required");
+  }
+}
+
+export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
+  const app = Fastify({ logger: true });
+
+  await app.register(cors, {
+    origin: deps.config.webOrigin,
+    credentials: false
+  });
+
+  app.setErrorHandler((err, _request, reply) => {
+    if (err instanceof ZodError) {
+      return error(
+        reply,
+        400,
+        "validation_error",
+        err.issues[0]?.message ?? "Invalid input"
+      );
+    }
+
+    app.log.error(err);
+    return error(reply, 500, "internal_error", "Something went wrong");
+  });
+
+  app.get("/health", async () =>
+    healthResponseSchema.parse({
+      ok: true,
+      service: "uptime-clanker-api",
+      timestamp: new Date().toISOString()
+    })
+  );
+
+  app.post("/auth/login", async (request, reply) => {
+    const body = loginRequestSchema.parse(request.body);
+    const user = deps.users.findByEmail(body.email);
+
+    if (!user || user.disabled) {
+      return error(
+        reply,
+        401,
+        "invalid_credentials",
+        "Invalid email or password"
+      );
+    }
+
+    const passwordMatches = await verifyPassword(
+      body.password,
+      user.passwordHash
+    );
+
+    if (!passwordMatches) {
+      return error(
+        reply,
+        401,
+        "invalid_credentials",
+        "Invalid email or password"
+      );
+    }
+
+    const safeUser = publicUser(user);
+    return {
+      token: await signAuthToken(
+        { userId: user.id, email: user.email, role: user.role },
+        deps.config.jwtSecret
+      ),
+      user: safeUser
+    };
+  });
+
+  app.get(
+    "/auth/me",
+    {
+      preHandler: async (request, reply) => {
+        await requireAuth(request, reply, deps.config);
+      }
+    },
+    async (request, reply) => {
+      const user = deps.users.findById(request.auth.userId);
+
+      if (!user || user.disabled) {
+        return error(reply, 401, "unauthorized", "User is not available");
+      }
+
+      return { user: publicUser(user) };
+    }
+  );
+
+  app.get(
+    "/monitors",
+    {
+      preHandler: async (request, reply) => {
+        await requireAuth(request, reply, deps.config);
+      }
+    },
+    async (request) => {
+      if (request.auth.role === "admin") {
+        return { monitors: deps.monitors.listAll() };
+      }
+
+      return { monitors: deps.monitors.listForUser(request.auth.userId) };
+    }
+  );
+
+  app.post(
+    "/monitors",
+    {
+      preHandler: async (request, reply) => {
+        await requireAuth(request, reply, deps.config);
+      }
+    },
+    async (request) => {
+      const body = createMonitorRequestSchema.parse(request.body);
+      return {
+        monitor: deps.monitors.create({
+          ...body,
+          id: randomUUID(),
+          ownerUserId: request.auth.userId
+        })
+      };
+    }
+  );
+
+  app.post(
+    "/admin/users",
+    {
+      preHandler: async (request, reply) => {
+        await requireAuth(request, reply, deps.config);
+        await requireAdmin(request, reply);
+      }
+    },
+    async (request) => {
+      const body = createUserRequestSchema.parse(request.body);
+      const user = await deps.users.create({
+        id: randomUUID(),
+        email: body.email,
+        name: body.name,
+        passwordHash: await hashPassword(body.password),
+        role: body.role,
+        createdAt: new Date().toISOString()
+      });
+
+      return { user };
+    }
+  );
+
+  app.get(
+    "/admin/users",
+    {
+      preHandler: async (request, reply) => {
+        await requireAuth(request, reply, deps.config);
+        await requireAdmin(request, reply);
+      }
+    },
+    async () => ({ users: deps.users.list() })
+  );
+
+  return app;
+}

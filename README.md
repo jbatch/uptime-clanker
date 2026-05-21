@@ -1,0 +1,133 @@
+# Uptime Clanker
+
+Uptime Clanker is a small self-hosted uptime monitor for trusted users. The
+initial product scope is intentionally private and narrow: log in, add HTTPS
+URLs, check that they return HTTP `200`, track history over time, and alert the
+owner when something changes state.
+
+The current repository is in Milestone 1: project foundation.
+
+## Project Shape
+
+This is a PNPM TypeScript workspace:
+
+- `apps/web`: Vite React frontend.
+- `apps/api`: Fastify JSON API with SQLite persistence and JWT auth.
+- `apps/worker`: background worker process foundation.
+- `packages/shared`: shared Zod schemas, inferred TypeScript types, and domain
+  helpers.
+- `docs/PRODUCT_REQUIREMENTS.md`: current product requirements.
+- `AGENTS.md`: working rules for autonomous agents in this repo.
+
+## Requirements
+
+- Node.js 23 or newer.
+- PNPM 9 or newer.
+
+## Setup
+
+Install dependencies:
+
+```sh
+pnpm install
+```
+
+Create a local environment file:
+
+```sh
+cp .env.example .env
+```
+
+For local development, change at least:
+
+```sh
+JWT_SECRET=use-a-long-random-local-secret
+ADMIN_EMAIL=you@example.com
+ADMIN_PASSWORD=use-a-long-local-password
+```
+
+The API bootstraps the first admin user from `ADMIN_EMAIL` and `ADMIN_PASSWORD`
+when no admin exists yet.
+
+## Development
+
+Start the web app, API, and worker:
+
+```sh
+pnpm dev
+```
+
+Default local services:
+
+- Web: `http://127.0.0.1:5173`
+- API: `http://127.0.0.1:4000`
+- API health: `http://127.0.0.1:4000/health`
+
+The local dev server does not require Docker image builds. SQLite data is stored
+at `apps/api/.data/uptime-clanker.sqlite` by default.
+
+## Validation
+
+Run the full local validation suite:
+
+```sh
+pnpm check
+```
+
+Individual commands:
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+Current automated coverage includes:
+
+- Shared monitor state transition tests.
+- API login and monitor creation tests using an in-memory SQLite database.
+- Worker tick boundary tests.
+
+## Auth
+
+The API currently uses:
+
+- Email/password login.
+- Password hashes generated with Node's `crypto.scrypt`.
+- Signed JWT access tokens.
+- Bootstrap admin creation from environment variables.
+
+This is intentionally simple for the trusted self-hosted use case, while still
+keeping passwords hashed and API calls stateless.
+
+## API Contract
+
+Shared API/domain shapes live in `packages/shared/src`. Zod schemas are the
+runtime validation source of truth, and TypeScript types are inferred from those
+schemas so frontend and backend code use the same contracts.
+
+## Current Status
+
+Implemented:
+
+- PNPM workspace.
+- Vite React app shell.
+- Fastify API.
+- SQLite repository boundary.
+- Bootstrap admin.
+- JWT login and `/auth/me`.
+- Basic monitor create/list endpoints.
+- Worker process foundation.
+- Lint, format, typecheck, test, and build scripts.
+
+Not implemented yet:
+
+- Real HTTPS check execution.
+- Check result storage.
+- Incident creation/resolution.
+- Notification delivery.
+- Uptime reports and charts.
+- Admin management screens.
+
+See `docs/PRODUCT_REQUIREMENTS.md` for the product plan and milestone sequence.
