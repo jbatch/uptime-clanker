@@ -91,7 +91,7 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
   const app = Fastify({ logger: true });
 
   await app.register(cors, {
-    origin: deps.config.webOrigin,
+    origin: deps.config.webOrigins,
     credentials: false
   });
 

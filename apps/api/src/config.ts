@@ -10,8 +10,21 @@ export type ApiConfig = {
   jwtSecret: string;
   adminEmail: string | null;
   adminPassword: string | null;
-  webOrigin: string;
+  webOrigins: string[];
 };
+
+function readWebOrigins(): string[] {
+  const configuredOrigins = process.env.WEB_ORIGIN ?? process.env.WEB_ORIGINS;
+
+  if (configuredOrigins) {
+    return configuredOrigins
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+  }
+
+  return ["http://localhost:5173", "http://127.0.0.1:5173"];
+}
 
 export function readConfig(): ApiConfig {
   return {
@@ -23,6 +36,6 @@ export function readConfig(): ApiConfig {
     jwtSecret: process.env.JWT_SECRET ?? "dev-only-change-me",
     adminEmail: process.env.ADMIN_EMAIL ?? null,
     adminPassword: process.env.ADMIN_PASSWORD ?? null,
-    webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:5173"
+    webOrigins: readWebOrigins()
   };
 }

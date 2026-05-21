@@ -32,6 +32,24 @@ async function testApp() {
 }
 
 describe("api app", () => {
+  it("allows both localhost and 127.0.0.1 Vite origins for CORS", async () => {
+    const { app } = await testApp();
+
+    for (const origin of ["http://localhost:5173", "http://127.0.0.1:5173"]) {
+      const response = await app.inject({
+        method: "OPTIONS",
+        url: "/auth/login",
+        headers: {
+          origin,
+          "access-control-request-method": "POST"
+        }
+      });
+
+      expect(response.statusCode).toBe(204);
+      expect(response.headers["access-control-allow-origin"]).toBe(origin);
+    }
+  });
+
   it("logs in the bootstrap admin and returns a JWT", async () => {
     const { app } = await testApp();
     const response = await app.inject({
