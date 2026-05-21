@@ -1,6 +1,7 @@
 import {
   migrate,
   MonitorRepository,
+  NotificationRepository,
   openDatabase,
   UserRepository
 } from "@uptime-clanker/storage";
@@ -14,6 +15,7 @@ migrate(db);
 
 const users = new UserRepository(db);
 const monitors = new MonitorRepository(db);
+const notifications = new NotificationRepository(db);
 
 await ensureBootstrapAdmin({
   users,
@@ -21,6 +23,6 @@ await ensureBootstrapAdmin({
   adminPassword: config.adminPassword
 });
 
-const app = await createApp({ config, users, monitors });
+const app = await createApp({ config, users, monitors, notifications });
 
 await app.listen({ host: config.host, port: config.port });

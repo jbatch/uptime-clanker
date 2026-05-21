@@ -1,6 +1,7 @@
 import {
   migrate,
   MonitorRepository,
+  NotificationRepository,
   openDatabase,
   UserRepository
 } from "@uptime-clanker/storage";
@@ -21,14 +22,15 @@ async function testApp() {
   migrate(db);
   const users = new UserRepository(db);
   const monitors = new MonitorRepository(db);
+  const notifications = new NotificationRepository(db);
   await ensureBootstrapAdmin({
     users,
     adminEmail: config.adminEmail,
     adminPassword: config.adminPassword
   });
-  const app = await createApp({ config, users, monitors });
+  const app = await createApp({ config, users, monitors, notifications });
 
-  return { app, monitors };
+  return { app, monitors, notifications };
 }
 
 describe("api app", () => {
@@ -253,6 +255,87 @@ describe("api app", () => {
         })
       ])
     );
+  });
+
+  it("saves notification settings and lists delivery logs", async () => {
+    const { app, monitors, notifications } = await testApp();
+    const login = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        email: "admin@example.com",
+        password: "correct horse battery staple"
+      }
+    });
+    const token = login.json().token as string;
+    const userId = login.json().user.id as string;
+
+    const updateResponse = await app.inject({
+      method: "PUT",
+      url: "/notification-settings",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        emailEnabled: true,
+        slackEnabled: true,
+        signalEnabled: false,
+        emailAddress: "alerts@example.com",
+        slackWebhookUrl: "https://hooks.slack.com/services/test",
+        signalRecipient: null
+      }
+    });
+
+    expect(updateResponse.statusCode).toBe(200);
+    expect(updateResponse.json().settings).toMatchObject({
+      emailEnabled: true,
+      emailAddress: "alerts@example.com",
+      slackEnabled: true
+    });
+
+    const monitor = monitors.create({
+      id: "00000000-0000-4000-8000-000000000011",
+      ownerUserId: userId,
+      name: "Example",
+      url: "https://example.com",
+      intervalSeconds: 300,
+      timeoutSeconds: 10,
+      failureThreshold: 1,
+      recoveryThreshold: 1
+    });
+    const result = monitors.recordCheckResult({
+      monitor,
+      outcome: {
+        ok: false,
+        statusCode: 500,
+        responseTimeMs: 100,
+        error: "HTTP 500"
+      },
+      checkedAt: "2026-05-21T00:00:00.000Z"
+    });
+    notifications.recordDelivery({
+      userId,
+      monitorId: monitor.id,
+      incidentId: result.openedIncident!.id,
+      channel: "email",
+      eventType: "monitor_down",
+      status: "failed",
+      attemptedAt: "2026-05-21T00:01:00.000Z",
+      errorMessage: "SMTP host and from address are required"
+    });
+
+    const deliveriesResponse = await app.inject({
+      method: "GET",
+      url: "/notification-deliveries",
+      headers: { authorization: `Bearer ${token}` }
+    });
+
+    expect(deliveriesResponse.statusCode).toBe(200);
+    expect(deliveriesResponse.json().deliveries).toEqual([
+      expect.objectContaining({
+        channel: "email",
+        status: "failed",
+        errorMessage: "SMTP host and from address are required"
+      })
+    ]);
   });
 
   it("lets an admin create and disable a trusted user", async () => {

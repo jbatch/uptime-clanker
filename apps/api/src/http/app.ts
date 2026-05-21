@@ -6,11 +6,13 @@ import {
   loginRequestSchema,
   updateIncidentRequestSchema,
   updateMonitorRequestSchema,
+  updateNotificationSettingsRequestSchema,
   updateUserDisabledRequestSchema,
   type PublicUser
 } from "@uptime-clanker/shared";
 import type {
   MonitorRepository,
+  NotificationRepository,
   UserRepository
 } from "@uptime-clanker/storage";
 import Fastify, {
@@ -32,6 +34,7 @@ type Dependencies = {
   config: ApiConfig;
   users: UserRepository;
   monitors: MonitorRepository;
+  notifications: NotificationRepository;
 };
 
 declare module "fastify" {
@@ -377,6 +380,49 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
 
       return { incident: updatedIncident };
     }
+  );
+
+  app.get(
+    "/notification-settings",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+      }
+    },
+    async (request) => ({
+      settings: deps.notifications.getSettings(request.auth.userId)
+    })
+  );
+
+  app.put(
+    "/notification-settings",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+      }
+    },
+    async (request) => {
+      const body = updateNotificationSettingsRequestSchema.parse(request.body);
+
+      return {
+        settings: deps.notifications.updateSettings(request.auth.userId, body)
+      };
+    }
+  );
+
+  app.get(
+    "/notification-deliveries",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+      }
+    },
+    async (request) => ({
+      deliveries: deps.notifications.listDeliveriesForUser({
+        userId: request.auth.userId,
+        isAdmin: request.auth.role === "admin"
+      })
+    })
   );
 
   app.post(

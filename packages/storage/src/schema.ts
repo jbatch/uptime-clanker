@@ -69,6 +69,30 @@ export function migrate(db: DatabaseConnection): void {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS notification_settings (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      email_enabled INTEGER NOT NULL DEFAULT 0,
+      slack_enabled INTEGER NOT NULL DEFAULT 0,
+      signal_enabled INTEGER NOT NULL DEFAULT 0,
+      email_address TEXT,
+      slack_webhook_url TEXT,
+      signal_recipient TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notification_deliveries (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      monitor_id TEXT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+      incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+      channel TEXT NOT NULL CHECK (channel IN ('email', 'slack', 'signal')),
+      event_type TEXT NOT NULL CHECK (event_type IN ('monitor_down', 'monitor_recovered')),
+      status TEXT NOT NULL CHECK (status IN ('delivered', 'failed', 'skipped')),
+      attempted_at TEXT NOT NULL,
+      delivered_at TEXT,
+      error_message TEXT
+    );
+
     CREATE INDEX IF NOT EXISTS monitors_owner_user_id_idx
       ON monitors(owner_user_id);
 
@@ -81,6 +105,12 @@ export function migrate(db: DatabaseConnection): void {
 
     CREATE INDEX IF NOT EXISTS incidents_owner_user_id_status_idx
       ON incidents(owner_user_id, status, started_at DESC);
+
+    CREATE INDEX IF NOT EXISTS notification_deliveries_user_attempted_idx
+      ON notification_deliveries(user_id, attempted_at DESC);
+
+    CREATE INDEX IF NOT EXISTS notification_deliveries_status_attempted_idx
+      ON notification_deliveries(status, attempted_at DESC);
   `);
 
   if (!columnExists(db, "monitors", "deleted_at")) {

@@ -2,6 +2,8 @@ import {
   loginResponseSchema,
   monitorDetailResponseSchema,
   monitorChecksResponseSchema,
+  notificationDeliveriesResponseSchema,
+  notificationSettingsResponseSchema,
   userListResponseSchema,
   type CreateMonitorRequest,
   type Incident,
@@ -11,9 +13,12 @@ import {
   type Monitor,
   type MonitorCheck,
   type MonitorDetailResponse,
+  type NotificationDelivery,
+  type NotificationSettings,
   type PublicUser,
   type UpdateIncidentRequest,
   type UpdateMonitorRequest,
+  type UpdateNotificationSettingsRequest,
   type UpdateUserDisabledRequest
 } from "@uptime-clanker/shared";
 
@@ -156,6 +161,34 @@ export async function updateIncident(
     }
   );
   return response.incident;
+}
+
+export async function getNotificationSettings(
+  token: string
+): Promise<NotificationSettings> {
+  const response = await request<unknown>("/notification-settings", { token });
+  return notificationSettingsResponseSchema.parse(response).settings;
+}
+
+export async function updateNotificationSettings(
+  token: string,
+  input: UpdateNotificationSettingsRequest
+): Promise<NotificationSettings> {
+  const response = await request<unknown>("/notification-settings", {
+    method: "PUT",
+    token,
+    body: JSON.stringify(input)
+  });
+  return notificationSettingsResponseSchema.parse(response).settings;
+}
+
+export async function listNotificationDeliveries(
+  token: string
+): Promise<NotificationDelivery[]> {
+  const response = await request<unknown>("/notification-deliveries", {
+    token
+  });
+  return notificationDeliveriesResponseSchema.parse(response).deliveries;
 }
 
 export async function listUsers(token: string): Promise<PublicUser[]> {

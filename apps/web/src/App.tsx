@@ -5,10 +5,13 @@ import type {
   Monitor,
   MonitorCheck,
   MonitorDetailResponse,
+  NotificationDelivery,
+  NotificationSettings,
   PublicUser
 } from "@uptime-clanker/shared";
 import {
   Activity,
+  Bell,
   FileText,
   LogOut,
   Plus,
@@ -27,12 +30,15 @@ import {
   deleteMonitor,
   getMonitorDetail,
   getMe,
+  getNotificationSettings,
+  listNotificationDeliveries,
   listMonitorChecks,
   listMonitors,
   listUsers,
   login,
   setUserDisabled,
-  updateMonitor
+  updateMonitor,
+  updateNotificationSettings
 } from "./lib/api.js";
 
 const tokenStorageKey = "uptime-clanker-token";
@@ -117,6 +123,11 @@ export function App() {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [users, setUsers] = useState<PublicUser[]>([]);
   const [monitors, setMonitors] = useState<Monitor[]>([]);
+  const [notificationSettings, setNotificationSettings] =
+    useState<NotificationSettings | null>(null);
+  const [notificationDeliveries, setNotificationDeliveries] = useState<
+    NotificationDelivery[]
+  >([]);
   const [editingMonitor, setEditingMonitor] = useState<Monitor | null>(null);
   const [selectedMonitorId, setSelectedMonitorId] = useState<string | null>(
     null
@@ -132,9 +143,12 @@ export function App() {
       return;
     }
 
-    const [nextUser, nextMonitors] = await Promise.all([
+    const [nextUser, nextMonitors, nextNotificationSettings, nextDeliveries] =
+      await Promise.all([
       getMe(currentToken),
-      listMonitors(currentToken)
+      listMonitors(currentToken),
+      getNotificationSettings(currentToken),
+      listNotificationDeliveries(currentToken)
     ]);
     const nextUsers =
       nextUser.role === "admin" ? await listUsers(currentToken) : [];
@@ -142,6 +156,8 @@ export function App() {
     setUser(nextUser);
     setUsers(nextUsers);
     setMonitors(nextMonitors);
+    setNotificationSettings(nextNotificationSettings);
+    setNotificationDeliveries(nextDeliveries);
   }
 
   useEffect(() => {
@@ -151,6 +167,8 @@ export function App() {
       setUser(null);
       setUsers([]);
       setMonitors([]);
+      setNotificationSettings(null);
+      setNotificationDeliveries([]);
     });
   }, []);
 
@@ -324,6 +342,40 @@ export function App() {
     }
   }
 
+  async function handleSaveNotificationSettings(
+    event: FormEvent<HTMLFormElement>
+  ) {
+    event.preventDefault();
+
+    if (!token) {
+      return;
+    }
+
+    const form = event.currentTarget;
+    setLoading(true);
+    setError(null);
+
+    const formData = new FormData(form);
+
+    try {
+      await updateNotificationSettings(token, {
+        emailEnabled: formData.get("emailEnabled") === "on",
+        slackEnabled: formData.get("slackEnabled") === "on",
+        signalEnabled: formData.get("signalEnabled") === "on",
+        emailAddress: String(formData.get("emailAddress") || "") || null,
+        slackWebhookUrl: String(formData.get("slackWebhookUrl") || "") || null,
+        signalRecipient: String(formData.get("signalRecipient") || "") || null
+      });
+      await refresh(token);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not save notifications"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleSetUserDisabled(targetUser: PublicUser) {
     if (!token) {
       return;
@@ -350,6 +402,8 @@ export function App() {
     setUser(null);
     setUsers([]);
     setMonitors([]);
+    setNotificationSettings(null);
+    setNotificationDeliveries([]);
     setEditingMonitor(null);
     setSelectedMonitorId(null);
     setSelectedChecks([]);
@@ -556,6 +610,108 @@ export function App() {
                   {user.disabled ? "Disabled" : "Active"}
                 </span>
               </div>
+            </div>
+          </Card>
+
+          {notificationSettings && (
+            <Card>
+              <div className="mb-4 flex items-center gap-2">
+                <Bell size={18} aria-hidden="true" />
+                <h2 className="text-lg font-semibold">Notifications</h2>
+              </div>
+              <form
+                className="space-y-4"
+                onSubmit={handleSaveNotificationSettings}
+              >
+                <label className="flex items-center gap-3 text-sm">
+                  <input
+                    defaultChecked={notificationSettings.emailEnabled}
+                    name="emailEnabled"
+                    type="checkbox"
+                  />
+                  Email alerts
+                </label>
+                <input
+                  className="h-10 w-full rounded-md border border-line px-3 text-sm"
+                  defaultValue={notificationSettings.emailAddress ?? user.email}
+                  name="emailAddress"
+                  placeholder="alerts@example.com"
+                  type="email"
+                />
+
+                <label className="flex items-center gap-3 text-sm">
+                  <input
+                    defaultChecked={notificationSettings.slackEnabled}
+                    name="slackEnabled"
+                    type="checkbox"
+                  />
+                  Slack alerts
+                </label>
+                <input
+                  className="h-10 w-full rounded-md border border-line px-3 text-sm"
+                  defaultValue={notificationSettings.slackWebhookUrl ?? ""}
+                  name="slackWebhookUrl"
+                  placeholder="https://hooks.slack.com/services/..."
+                  type="url"
+                />
+
+                <label className="flex items-center gap-3 text-sm">
+                  <input
+                    defaultChecked={notificationSettings.signalEnabled}
+                    name="signalEnabled"
+                    type="checkbox"
+                  />
+                  Signal alerts
+                </label>
+                <input
+                  className="h-10 w-full rounded-md border border-line px-3 text-sm"
+                  defaultValue={notificationSettings.signalRecipient ?? ""}
+                  name="signalRecipient"
+                  placeholder="+15551234567"
+                />
+
+                <Button className="w-full" disabled={loading} type="submit">
+                  Save notifications
+                </Button>
+              </form>
+            </Card>
+          )}
+
+          <Card>
+            <div className="mb-4 flex items-center gap-2">
+              <Bell size={18} aria-hidden="true" />
+              <h2 className="text-lg font-semibold">Delivery log</h2>
+            </div>
+            <div className="space-y-2 text-sm">
+              {notificationDeliveries.slice(0, 6).map((delivery) => (
+                <div
+                  className="rounded-md border border-line p-3"
+                  key={delivery.id}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-medium capitalize">
+                      {delivery.channel}
+                    </span>
+                    <span className="capitalize text-slate-600">
+                      {delivery.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-slate-600">
+                    {delivery.eventType.replace("_", " ")} ·{" "}
+                    {formatDateTime(delivery.attemptedAt)}
+                  </p>
+                  {delivery.errorMessage && (
+                    <p className="mt-1 text-red-700">
+                      {delivery.errorMessage}
+                    </p>
+                  )}
+                </div>
+              ))}
+              {notificationDeliveries.length === 0 && (
+                <p className="text-slate-600">
+                  No notification attempts recorded yet.
+                </p>
+              )}
             </div>
           </Card>
 

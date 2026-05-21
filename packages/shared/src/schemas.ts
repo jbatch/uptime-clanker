@@ -171,6 +171,80 @@ export type MonitorDetailResponse = z.infer<
   typeof monitorDetailResponseSchema
 >;
 
+export const notificationChannelSchema = z.enum(["email", "slack", "signal"]);
+export type NotificationChannel = z.infer<typeof notificationChannelSchema>;
+
+export const notificationEventTypeSchema = z.enum([
+  "monitor_down",
+  "monitor_recovered"
+]);
+export type NotificationEventType = z.infer<
+  typeof notificationEventTypeSchema
+>;
+
+export const notificationDeliveryStatusSchema = z.enum([
+  "delivered",
+  "failed",
+  "skipped"
+]);
+export type NotificationDeliveryStatus = z.infer<
+  typeof notificationDeliveryStatusSchema
+>;
+
+export const notificationSettingsSchema = z.object({
+  userId: z.string().uuid(),
+  emailEnabled: z.boolean(),
+  slackEnabled: z.boolean(),
+  signalEnabled: z.boolean(),
+  emailAddress: z.string().email().nullable(),
+  slackWebhookUrl: z.string().url().nullable(),
+  signalRecipient: z.string().min(1).nullable(),
+  updatedAt: z.string().datetime()
+});
+export type NotificationSettings = z.infer<
+  typeof notificationSettingsSchema
+>;
+
+export const updateNotificationSettingsRequestSchema = z.object({
+  emailEnabled: z.boolean(),
+  slackEnabled: z.boolean(),
+  signalEnabled: z.boolean(),
+  emailAddress: z.string().email().nullable(),
+  slackWebhookUrl: z.string().url().nullable(),
+  signalRecipient: z.string().min(1).nullable()
+});
+export type UpdateNotificationSettingsRequest = z.infer<
+  typeof updateNotificationSettingsRequestSchema
+>;
+
+export const notificationDeliverySchema = z.object({
+  id: z.string().uuid(),
+  userId: z.string().uuid(),
+  monitorId: z.string().uuid(),
+  incidentId: z.string().uuid(),
+  channel: notificationChannelSchema,
+  eventType: notificationEventTypeSchema,
+  status: notificationDeliveryStatusSchema,
+  attemptedAt: z.string().datetime(),
+  deliveredAt: z.string().datetime().nullable(),
+  errorMessage: z.string().nullable()
+});
+export type NotificationDelivery = z.infer<typeof notificationDeliverySchema>;
+
+export const notificationSettingsResponseSchema = z.object({
+  settings: notificationSettingsSchema
+});
+export type NotificationSettingsResponse = z.infer<
+  typeof notificationSettingsResponseSchema
+>;
+
+export const notificationDeliveriesResponseSchema = z.object({
+  deliveries: z.array(notificationDeliverySchema)
+});
+export type NotificationDeliveriesResponse = z.infer<
+  typeof notificationDeliveriesResponseSchema
+>;
+
 export const healthResponseSchema = z.object({
   ok: z.boolean(),
   service: z.literal("uptime-clanker-api"),

@@ -1,19 +1,31 @@
 import {
   migrate,
   MonitorRepository,
+  NotificationRepository,
   openDatabase
 } from "@uptime-clanker/storage";
 import { runHttpsCheck } from "./checker.js";
 import { readWorkerConfig } from "./config.js";
+import { createNotificationDispatcher } from "./notifications.js";
 import { performWorkerTick } from "./tick.js";
 
 const config = readWorkerConfig();
 const db = openDatabase(config.databasePath);
 migrate(db);
 const monitors = new MonitorRepository(db);
+const notifications = new NotificationRepository(db);
+const notificationDispatcher = createNotificationDispatcher({
+  notifications,
+  config
+});
 
 async function tick() {
-  const result = await performWorkerTick(monitors, runHttpsCheck);
+  const result = await performWorkerTick(
+    monitors,
+    runHttpsCheck,
+    new Date(),
+    notificationDispatcher
+  );
   console.log(
     `[worker] ${result.checkedAt}: checked ${result.checkedMonitorCount}/${result.dueMonitorCount} due monitor(s)`
   );

@@ -5,7 +5,7 @@ initial product scope is intentionally private and narrow: log in, add HTTPS
 URLs, check that they return HTTP `200`, track history over time, and alert the
 owner when something changes state.
 
-The current repository is in Milestone 4: incidents and metrics.
+The current repository is in Milestone 5: notifications.
 
 ## Project Shape
 
@@ -131,11 +131,28 @@ Implemented:
 - Incident creation and resolution from monitor state transitions.
 - Monitor detail API and UI with recent checks, incidents, uptime windows, and
   a response time chart.
+- Per-user email, Slack, and Signal notification settings.
+- Worker notification dispatch on down/recovered transitions with delivery logs.
 - Lint, format, typecheck, test, and build scripts.
 
 Not implemented yet:
 
-- Notification delivery.
-- Admin diagnostics and notification settings screens.
+- Admin diagnostics and instance-level provider settings screens.
+- Real-world provider smoke testing for email, Slack, and Signal credentials.
+
+## Notifications
+
+Users can enable alert channels from the authenticated dashboard. The worker
+records a delivery row for each channel when a monitor goes down or recovers.
+Disabled channels are recorded as skipped so owners and admins can see why an
+alert did not go out.
+
+Provider configuration:
+
+- Email uses SMTP from `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
+  `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM`.
+- Slack uses each user's incoming webhook URL.
+- Signal posts to `SIGNAL_ENDPOINT` with optional bearer token
+  `SIGNAL_TOKEN`; the user's Signal recipient is sent in the JSON body.
 
 See `docs/PRODUCT_REQUIREMENTS.md` for the product plan and milestone sequence.
