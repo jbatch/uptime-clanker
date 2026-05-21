@@ -91,6 +91,7 @@ async function sendForChannel(input: {
   await sendSignalWebhook({
     endpoint: input.config.signalEndpoint,
     token: input.config.signalToken,
+    fromNumber: input.config.signalFromNumber,
     recipient: input.settings.signalRecipient,
     text
   });
@@ -114,6 +115,7 @@ async function sendSlackWebhook(input: {
 async function sendSignalWebhook(input: {
   endpoint: string | null;
   token: string | null;
+  fromNumber: string | null;
   recipient: string;
   text: string;
 }): Promise<void> {
@@ -130,8 +132,9 @@ async function sendSignalWebhook(input: {
     method: "POST",
     headers,
     body: JSON.stringify({
-      recipient: input.recipient,
-      message: input.text
+      message: input.text,
+      number: input.fromNumber,
+      recipients: [input.recipient]
     })
   });
 

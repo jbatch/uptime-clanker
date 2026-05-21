@@ -20,6 +20,7 @@ export type ApiConfig = {
   smtpFrom: string | null;
   signalEndpoint: string | null;
   signalToken: string | null;
+  signalFromNumber: string | null;
 };
 
 function readWebOrigins(): string[] {
@@ -54,6 +55,7 @@ export function readConfig(): ApiConfig {
     smtpPassword: process.env.SMTP_PASSWORD ?? null,
     smtpFrom: process.env.SMTP_FROM ?? null,
     signalEndpoint: process.env.SIGNAL_ENDPOINT ?? null,
-    signalToken: process.env.SIGNAL_TOKEN ?? null
+    signalToken: process.env.SIGNAL_TOKEN ?? null,
+    signalFromNumber: process.env.SIGNAL_FROM_NUMBER ?? null
   };
 }

@@ -36,6 +36,7 @@ type WebhookMessage = {
 type SignalMessage = {
   endpoint: string;
   token: string | null;
+  fromNumber: string | null;
   recipient: string;
   text: string;
 };
@@ -121,6 +122,7 @@ function plansForSettings(input: {
         input.adapters.signal({
           endpoint: input.config.signalEndpoint ?? "",
           token: input.config.signalToken,
+          fromNumber: input.config.signalFromNumber,
           recipient: input.settings.signalRecipient ?? "",
           text: input.text
         })
@@ -254,8 +256,9 @@ async function sendSignalWebhook(message: SignalMessage): Promise<void> {
     method: "POST",
     headers,
     body: JSON.stringify({
-      recipient: message.recipient,
-      message: message.text
+      message: message.text,
+      number: message.fromNumber,
+      recipients: [message.recipient]
     })
   });
 

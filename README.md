@@ -161,8 +161,13 @@ Provider configuration:
 - Email uses SMTP from `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
   `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM`.
 - Slack uses each user's incoming webhook URL.
-- Signal posts to `SIGNAL_ENDPOINT` with optional bearer token
-  `SIGNAL_TOKEN`; the user's Signal recipient is sent in the JSON body.
+- Signal uses a self-hosted `signal-cli` REST wrapper. For
+  `bbernhard/signal-cli-rest-api`, run the API and set `SIGNAL_ENDPOINT` to its
+  `/v2/send` URL, for example `http://signal-api:8080/v2/send`.
+  `SIGNAL_FROM_NUMBER` should be the registered or linked sender phone number
+  in international format, and each user's Signal recipient should also be in
+  international format. `SIGNAL_TOKEN` is optional for deployments fronted by an
+  auth proxy.
 
 ## Deployment
 

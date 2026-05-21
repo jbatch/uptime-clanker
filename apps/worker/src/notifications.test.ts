@@ -20,7 +20,8 @@ const testConfig: WorkerConfig = {
   smtpPassword: null,
   smtpFrom: null,
   signalEndpoint: "https://signal.example.test/send",
-  signalToken: null
+  signalToken: null,
+  signalFromNumber: null
 };
 
 describe("createNotificationDispatcher", () => {
