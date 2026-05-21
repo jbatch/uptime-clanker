@@ -169,6 +169,64 @@ Provider configuration:
   international format. `SIGNAL_TOKEN` is optional for deployments fronted by an
   auth proxy.
 
+### Signal Docker Setup
+
+Uptime Clanker does not connect to Signal directly. It sends HTTP requests to a
+self-hosted Signal REST service such as
+[`bbernhard/signal-cli-rest-api`](https://github.com/bbernhard/signal-cli-rest-api).
+The Signal container needs persistent storage for `/home/.local/share/signal-cli`;
+that directory stores the linked-device credentials, so keeping it in a volume
+means container restarts and image upgrades do not require scanning the QR code
+again.
+
+Minimal Compose service:
+
+```yaml
+services:
+  signal-api:
+    image: bbernhard/signal-cli-rest-api:latest
+    restart: unless-stopped
+    environment:
+      MODE: native
+    ports:
+      - "8080:8080"
+    volumes:
+      - signal-cli-config:/home/.local/share/signal-cli
+
+volumes:
+  signal-cli-config:
+```
+
+Start the Signal service, then link it as a secondary Signal device:
+
+```sh
+docker compose up -d signal-api
+```
+
+Open `http://localhost:8080/v1/qrcodelink?device_name=uptime-clanker` and scan
+the QR code from Signal's linked devices screen. Once linked, you can test the
+REST API directly:
+
+```sh
+curl -X POST -H "Content-Type: application/json" \
+  http://localhost:8080/v2/send \
+  -d '{"message":"Test via Signal API","number":"+15551234567","recipients":["+15557654321"]}'
+```
+
+Then configure Uptime Clanker:
+
+```sh
+SIGNAL_ENDPOINT=http://signal-api:8080/v2/send
+SIGNAL_FROM_NUMBER=+15551234567
+SIGNAL_TOKEN=
+```
+
+Use the Compose service hostname, such as `http://signal-api:8080/v2/send`,
+when Uptime Clanker and Signal are on the same Docker network. Use a host URL
+such as `http://127.0.0.1:8080/v2/send` for local development outside Docker.
+Leave `SIGNAL_TOKEN` blank unless you put the Signal REST service behind an auth
+proxy that expects `Authorization: Bearer <token>`.
+
 ## Deployment
 
 Build and run the production example:
