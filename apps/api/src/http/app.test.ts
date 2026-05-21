@@ -11,13 +11,14 @@ import { readConfig } from "../config.js";
 import { createApp } from "./app.js";
 import { ensureBootstrapAdmin } from "../services/bootstrap.js";
 
-async function testApp() {
+async function testApp(configOverrides = {}) {
   const config = {
     ...readConfig(),
     databasePath: ":memory:",
     jwtSecret: "test-secret",
     adminEmail: "admin@example.com",
-    adminPassword: "correct horse battery staple"
+    adminPassword: "correct horse battery staple",
+    ...configOverrides
   };
   const db = openDatabase(config.databasePath);
   migrate(db);
@@ -442,6 +443,69 @@ describe("api app", () => {
       incidentId: null,
       errorMessage: "SMTP host and from address are required"
     });
+  });
+
+  it("records useful Signal connection failure details", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => {
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:8080"), {
+          address: "127.0.0.1",
+          code: "ECONNREFUSED",
+          port: 8080,
+          syscall: "connect"
+        })
+      });
+    };
+
+    try {
+      const { app } = await testApp({
+        signalEndpoint: "http://127.0.0.1:8080/v2/send",
+        signalFromNumber: "+15551234567"
+      });
+      const login = await app.inject({
+        method: "POST",
+        url: "/auth/login",
+        payload: {
+          email: "admin@example.com",
+          password: "correct horse battery staple"
+        }
+      });
+      const token = login.json().token as string;
+
+      await app.inject({
+        method: "PUT",
+        url: "/notification-settings",
+        headers: { authorization: `Bearer ${token}` },
+        payload: {
+          emailEnabled: false,
+          slackEnabled: false,
+          signalEnabled: true,
+          emailAddress: null,
+          slackWebhookUrl: null,
+          signalRecipient: "+15557654321"
+        }
+      });
+
+      const response = await app.inject({
+        method: "POST",
+        url: "/notification-settings/test",
+        headers: { authorization: `Bearer ${token}` },
+        payload: {
+          channel: "signal"
+        }
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json().delivery).toMatchObject({
+        channel: "signal",
+        eventType: "test",
+        status: "failed",
+        errorMessage: "fetch failed: connect ECONNREFUSED 127.0.0.1:8080"
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it("returns admin diagnostics", async () => {

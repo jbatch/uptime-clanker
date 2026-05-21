@@ -201,11 +201,42 @@ export function createNotificationDispatcher(input: {
           eventType,
           status: "failed",
           attemptedAt,
-          errorMessage: err instanceof Error ? err.message : "Delivery failed"
+          errorMessage: describeDeliveryError(err)
         });
       }
     }
   };
+}
+
+function describeDeliveryError(err: unknown): string {
+  if (!(err instanceof Error)) {
+    return "Delivery failed";
+  }
+
+  const cause = err.cause;
+  if (cause instanceof Error && cause.message) {
+    return `${err.message}: ${cause.message}`;
+  }
+
+  if (typeof cause === "object" && cause !== null) {
+    const detail = cause as {
+      address?: string;
+      code?: string;
+      hostname?: string;
+      port?: number;
+      syscall?: string;
+    };
+    const target = [detail.hostname ?? detail.address, detail.port]
+      .filter((value) => value !== undefined)
+      .join(":");
+    const parts = [detail.code, detail.syscall, target].filter(Boolean);
+
+    if (parts.length > 0) {
+      return `${err.message}: ${parts.join(" ")}`;
+    }
+  }
+
+  return err.message;
 }
 
 export function createNotificationAdapters(
