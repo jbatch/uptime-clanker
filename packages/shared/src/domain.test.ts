@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyCheckOutcome } from "./domain.js";
+import { applyCheckOutcome, calculateUptimeMetric } from "./domain.js";
 
 describe("applyCheckOutcome", () => {
   it("marks an unknown monitor up after a successful check", () => {
@@ -63,6 +63,52 @@ describe("applyCheckOutcome", () => {
       consecutiveFailures: 0,
       openedIncident: false,
       resolvedIncident: true
+    });
+  });
+});
+
+describe("calculateUptimeMetric", () => {
+  it("calculates uptime and average response time for a time window", () => {
+    const metric = calculateUptimeMetric({
+      window: "24h",
+      now: new Date("2026-05-21T12:00:00.000Z"),
+      checks: [
+        {
+          id: "00000000-0000-4000-8000-000000000001",
+          monitorId: "00000000-0000-4000-8000-000000000010",
+          checkedAt: "2026-05-21T11:00:00.000Z",
+          ok: true,
+          statusCode: 200,
+          responseTimeMs: 100,
+          error: null
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000002",
+          monitorId: "00000000-0000-4000-8000-000000000010",
+          checkedAt: "2026-05-21T10:00:00.000Z",
+          ok: false,
+          statusCode: 500,
+          responseTimeMs: 300,
+          error: "HTTP 500"
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000003",
+          monitorId: "00000000-0000-4000-8000-000000000010",
+          checkedAt: "2026-05-19T11:00:00.000Z",
+          ok: true,
+          statusCode: 200,
+          responseTimeMs: 50,
+          error: null
+        }
+      ]
+    });
+
+    expect(metric).toEqual({
+      window: "24h",
+      totalChecks: 2,
+      successfulChecks: 1,
+      uptimePercentage: 50,
+      averageResponseTimeMs: 200
     });
   });
 });

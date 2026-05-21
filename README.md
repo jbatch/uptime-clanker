@@ -5,7 +5,7 @@ initial product scope is intentionally private and narrow: log in, add HTTPS
 URLs, check that they return HTTP `200`, track history over time, and alert the
 owner when something changes state.
 
-The current repository is in Milestone 3: HTTPS monitors.
+The current repository is in Milestone 4: incidents and metrics.
 
 ## Project Shape
 
@@ -128,13 +128,14 @@ Implemented:
 - Monitor create/list/edit/pause/resume/delete endpoints.
 - Monitor check result persistence and recent check history.
 - Worker loop that runs due HTTPS checks and updates monitor status.
+- Incident creation and resolution from monitor state transitions.
+- Monitor detail API and UI with recent checks, incidents, uptime windows, and
+  a response time chart.
 - Lint, format, typecheck, test, and build scripts.
 
 Not implemented yet:
 
-- Incident creation/resolution.
 - Notification delivery.
-- Uptime reports and charts.
 - Admin diagnostics and notification settings screens.
 
 See `docs/PRODUCT_REQUIREMENTS.md` for the product plan and milestone sequence.

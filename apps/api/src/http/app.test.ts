@@ -188,6 +188,73 @@ describe("api app", () => {
     expect(listResponse.json().monitors).toEqual([]);
   });
 
+  it("returns monitor detail with metrics and incidents", async () => {
+    const { app, monitors } = await testApp();
+    const login = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        email: "admin@example.com",
+        password: "correct horse battery staple"
+      }
+    });
+    const token = login.json().token as string;
+
+    const createResponse = await app.inject({
+      method: "POST",
+      url: "/monitors",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        name: "Example",
+        url: "https://example.com",
+        intervalSeconds: 300,
+        timeoutSeconds: 10,
+        failureThreshold: 1,
+        recoveryThreshold: 1
+      }
+    });
+    const createdMonitor = createResponse.json().monitor as { id: string };
+    const monitor = monitors.findById(createdMonitor.id);
+
+    monitors.recordCheckResult({
+      monitor: monitor!,
+      outcome: {
+        ok: false,
+        statusCode: 500,
+        responseTimeMs: 40,
+        error: "HTTP 500"
+      },
+      checkedAt: "2026-05-21T00:00:00.000Z"
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/monitors/${createdMonitor.id}`,
+      headers: { authorization: `Bearer ${token}` }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      monitor: {
+        id: createdMonitor.id,
+        status: "down"
+      },
+      openIncident: {
+        status: "open",
+        failureReason: "HTTP 500"
+      }
+    });
+    expect(response.json().metrics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          window: "24h",
+          totalChecks: 1,
+          uptimePercentage: 0
+        })
+      ])
+    );
+  });
+
   it("lets an admin create and disable a trusted user", async () => {
     const { app } = await testApp();
     const login = await app.inject({

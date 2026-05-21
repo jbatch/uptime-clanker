@@ -117,6 +117,60 @@ export const monitorChecksResponseSchema = z.object({
 });
 export type MonitorChecksResponse = z.infer<typeof monitorChecksResponseSchema>;
 
+export const incidentStatusSchema = z.enum(["open", "resolved"]);
+export type IncidentStatus = z.infer<typeof incidentStatusSchema>;
+
+export const incidentSchema = z.object({
+  id: z.string().uuid(),
+  monitorId: z.string().uuid(),
+  ownerUserId: z.string().uuid(),
+  status: incidentStatusSchema,
+  startedAt: z.string().datetime(),
+  resolvedAt: z.string().datetime().nullable(),
+  durationSeconds: z.number().int().nullable(),
+  failureReason: z.string().nullable(),
+  resolutionReason: z.string().nullable(),
+  privateNote: z.string().nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime()
+});
+export type Incident = z.infer<typeof incidentSchema>;
+
+export const updateIncidentRequestSchema = z
+  .object({
+    privateNote: z.string().max(2000).nullable()
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one incident field must be provided"
+  });
+export type UpdateIncidentRequest = z.infer<
+  typeof updateIncidentRequestSchema
+>;
+
+export const uptimeWindowSchema = z.enum(["24h", "7d", "30d", "all"]);
+export type UptimeWindow = z.infer<typeof uptimeWindowSchema>;
+
+export const uptimeMetricSchema = z.object({
+  window: uptimeWindowSchema,
+  totalChecks: z.number().int(),
+  successfulChecks: z.number().int(),
+  uptimePercentage: z.number(),
+  averageResponseTimeMs: z.number().int().nullable()
+});
+export type UptimeMetric = z.infer<typeof uptimeMetricSchema>;
+
+export const monitorDetailResponseSchema = z.object({
+  monitor: monitorSchema,
+  checks: z.array(monitorCheckSchema),
+  incidents: z.array(incidentSchema),
+  openIncident: incidentSchema.nullable(),
+  metrics: z.array(uptimeMetricSchema)
+});
+export type MonitorDetailResponse = z.infer<
+  typeof monitorDetailResponseSchema
+>;
+
 export const healthResponseSchema = z.object({
   ok: z.boolean(),
   service: z.literal("uptime-clanker-api"),

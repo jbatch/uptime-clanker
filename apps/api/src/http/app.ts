@@ -4,6 +4,7 @@ import {
   createUserRequestSchema,
   healthResponseSchema,
   loginRequestSchema,
+  updateIncidentRequestSchema,
   updateMonitorRequestSchema,
   updateUserDisabledRequestSchema,
   type PublicUser
@@ -204,6 +205,37 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
   );
 
   app.get(
+    "/monitors/:monitorId",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+      }
+    },
+    async (request, reply) => {
+      const params = z
+        .object({ monitorId: z.string().uuid() })
+        .parse(request.params);
+      const monitor = deps.monitors.findForUser({
+        monitorId: params.monitorId,
+        userId: request.auth.userId,
+        isAdmin: request.auth.role === "admin"
+      });
+
+      if (!monitor) {
+        return error(reply, 404, "not_found", "Monitor not found");
+      }
+
+      return {
+        monitor,
+        checks: deps.monitors.listRecentChecks(monitor.id),
+        incidents: deps.monitors.listRecentIncidents(monitor.id),
+        openIncident: deps.monitors.findOpenIncident(monitor.id),
+        metrics: deps.monitors.getMonitorMetrics({ monitorId: monitor.id })
+      };
+    }
+  );
+
+  app.get(
     "/monitors/:monitorId/checks",
     {
       preHandler: async (request, reply) => {
@@ -298,6 +330,52 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
 
       deps.monitors.softDelete(monitor.id);
       return reply.status(204).send();
+    }
+  );
+
+  app.get(
+    "/incidents",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+      }
+    },
+    async (request) => ({
+      incidents: deps.monitors.listIncidentsForUser({
+        userId: request.auth.userId,
+        isAdmin: request.auth.role === "admin"
+      })
+    })
+  );
+
+  app.patch(
+    "/incidents/:incidentId",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+      }
+    },
+    async (request, reply) => {
+      const params = z
+        .object({ incidentId: z.string().uuid() })
+        .parse(request.params);
+      const incident = deps.monitors.findIncidentForUser({
+        incidentId: params.incidentId,
+        userId: request.auth.userId,
+        isAdmin: request.auth.role === "admin"
+      });
+
+      if (!incident) {
+        return error(reply, 404, "not_found", "Incident not found");
+      }
+
+      const body = updateIncidentRequestSchema.parse(request.body);
+      const updatedIncident = deps.monitors.updateIncidentPrivateNote({
+        incidentId: incident.id,
+        privateNote: body.privateNote ?? incident.privateNote
+      });
+
+      return { incident: updatedIncident };
     }
   );
 

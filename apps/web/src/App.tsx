@@ -1,12 +1,15 @@
 import type {
   CreateMonitorRequest,
   CreateUserRequest,
+  Incident,
   Monitor,
   MonitorCheck,
+  MonitorDetailResponse,
   PublicUser
 } from "@uptime-clanker/shared";
 import {
   Activity,
+  FileText,
   LogOut,
   Plus,
   ShieldCheck,
@@ -22,6 +25,7 @@ import {
   createMonitor,
   createUser,
   deleteMonitor,
+  getMonitorDetail,
   getMe,
   listMonitorChecks,
   listMonitors,
@@ -32,6 +36,79 @@ import {
 } from "./lib/api.js";
 
 const tokenStorageKey = "uptime-clanker-token";
+
+function formatDateTime(value: string | null) {
+  return value ? new Date(value).toLocaleString() : "Not recorded";
+}
+
+function formatPercent(value: number) {
+  return `${value.toFixed(1)}%`;
+}
+
+function formatDuration(seconds: number | null) {
+  if (seconds === null) {
+    return "In progress";
+  }
+
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+
+  if (seconds < 3600) {
+    return `${Math.round(seconds / 60)}m`;
+  }
+
+  return `${Math.round(seconds / 3600)}h`;
+}
+
+function ResponseTimeChart({ checks }: { checks: MonitorCheck[] }) {
+  const recent = [...checks].reverse().slice(-24);
+  const max = Math.max(
+    1,
+    ...recent.map((check) => check.responseTimeMs ?? 0)
+  );
+  const points = recent
+    .map((check, index) => {
+      const x = recent.length <= 1 ? 0 : (index / (recent.length - 1)) * 100;
+      const y = 100 - ((check.responseTimeMs ?? 0) / max) * 90;
+      return `${x},${y}`;
+    })
+    .join(" ");
+
+  return (
+    <div className="rounded-md border border-line bg-panel p-3">
+      <svg
+        aria-label="Recent response time chart"
+        className="h-32 w-full"
+        preserveAspectRatio="none"
+        role="img"
+        viewBox="0 0 100 100"
+      >
+        <polyline
+          fill="none"
+          points={points}
+          stroke="#047857"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="3"
+        />
+        {recent.map((check, index) => {
+          const x = recent.length <= 1 ? 0 : (index / (recent.length - 1)) * 100;
+          const y = 100 - ((check.responseTimeMs ?? 0) / max) * 90;
+          return (
+            <circle
+              cx={x}
+              cy={y}
+              fill={check.ok ? "#047857" : "#b91c1c"}
+              key={check.id}
+              r="2.5"
+            />
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
 
 export function App() {
   const [token, setToken] = useState(() =>
@@ -45,6 +122,8 @@ export function App() {
     null
   );
   const [selectedChecks, setSelectedChecks] = useState<MonitorCheck[]>([]);
+  const [selectedDetail, setSelectedDetail] =
+    useState<MonitorDetailResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -78,12 +157,22 @@ export function App() {
   useEffect(() => {
     if (!token || !selectedMonitorId) {
       setSelectedChecks([]);
+      setSelectedDetail(null);
       return;
     }
 
-    listMonitorChecks(token, selectedMonitorId)
-      .then(setSelectedChecks)
-      .catch(() => setSelectedChecks([]));
+    Promise.all([
+      listMonitorChecks(token, selectedMonitorId),
+      getMonitorDetail(token, selectedMonitorId)
+    ])
+      .then(([checks, detail]) => {
+        setSelectedChecks(checks);
+        setSelectedDetail(detail);
+      })
+      .catch(() => {
+        setSelectedChecks([]);
+        setSelectedDetail(null);
+      });
   }, [selectedMonitorId, token, monitors]);
 
   const statusCounts = useMemo(
@@ -96,6 +185,9 @@ export function App() {
         { unknown: 0, up: 0, down: 0, paused: 0 }
       ),
     [monitors]
+  );
+  const openIncidents = selectedDetail?.incidents.filter(
+    (incident) => incident.status === "open"
   );
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -261,6 +353,7 @@ export function App() {
     setEditingMonitor(null);
     setSelectedMonitorId(null);
     setSelectedChecks([]);
+    setSelectedDetail(null);
   }
 
   if (!token || !user) {
@@ -358,6 +451,7 @@ export function App() {
                     <th className="px-4 py-3 font-medium">Name</th>
                     <th className="px-4 py-3 font-medium">Status</th>
                     <th className="px-4 py-3 font-medium">Interval</th>
+                    <th className="px-4 py-3 font-medium">Last response</th>
                     <th className="px-4 py-3 font-medium">Last checked</th>
                     <th className="px-4 py-3 font-medium">Actions</th>
                   </tr>
@@ -374,7 +468,12 @@ export function App() {
                         {monitor.intervalSeconds / 60} min
                       </td>
                       <td className="px-4 py-3">
-                        {monitor.lastCheckedAt ?? "Not checked yet"}
+                        {monitor.lastResponseTimeMs
+                          ? `${monitor.lastResponseTimeMs} ms`
+                          : "n/a"}
+                      </td>
+                      <td className="px-4 py-3">
+                        {formatDateTime(monitor.lastCheckedAt)}
                         {monitor.lastError && (
                           <p className="mt-1 text-red-700">
                             {monitor.lastError}
@@ -406,7 +505,7 @@ export function App() {
                             type="button"
                             variant="secondary"
                           >
-                            Checks
+                            View
                           </Button>
                           <Button
                             disabled={loading}
@@ -424,7 +523,7 @@ export function App() {
                     <tr>
                       <td
                         className="px-4 py-8 text-center text-slate-600"
-                        colSpan={5}
+                        colSpan={6}
                       >
                         No monitors yet.
                       </td>
@@ -524,34 +623,136 @@ export function App() {
 
           {selectedMonitorId && (
             <Card>
-              <h2 className="mb-4 text-lg font-semibold">Recent checks</h2>
-              <div className="space-y-2 text-sm">
-                {selectedChecks.map((check) => (
-                  <div
-                    className="rounded-md border border-line p-3"
-                    key={check.id}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="font-medium">
-                        {check.ok ? "Passed" : "Failed"}
-                      </span>
+              <div className="mb-4 flex items-center gap-2">
+                <FileText size={18} aria-hidden="true" />
+                <h2 className="text-lg font-semibold">Monitor detail</h2>
+              </div>
+              {selectedDetail ? (
+                <div className="space-y-5 text-sm">
+                  <div>
+                    <p className="font-medium">{selectedDetail.monitor.name}</p>
+                    <p className="break-all text-slate-600">
+                      {selectedDetail.monitor.url}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    {selectedDetail.metrics.map((metric) => (
+                      <div
+                        className="rounded-md border border-line p-3"
+                        key={metric.window}
+                      >
+                        <p className="text-slate-600">{metric.window}</p>
+                        <p className="text-lg font-semibold">
+                          {formatPercent(metric.uptimePercentage)}
+                        </p>
+                        <p className="text-slate-600">
+                          {metric.totalChecks} checks
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div>
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <h3 className="font-semibold">Response time</h3>
                       <span className="text-slate-600">
-                        {new Date(check.checkedAt).toLocaleString()}
+                        {selectedDetail.metrics[0]?.averageResponseTimeMs ??
+                          "n/a"}{" "}
+                        ms avg
                       </span>
                     </div>
-                    <p className="mt-1 text-slate-600">
-                      HTTP {check.statusCode ?? "n/a"} ·{" "}
-                      {check.responseTimeMs ?? "n/a"} ms
-                    </p>
-                    {check.error && (
-                      <p className="mt-1 text-red-700">{check.error}</p>
+                    <ResponseTimeChart checks={selectedChecks} />
+                  </div>
+
+                  <div>
+                    <h3 className="mb-2 font-semibold">Open incidents</h3>
+                    {openIncidents && openIncidents.length > 0 ? (
+                      <div className="space-y-2">
+                        {openIncidents.map((incident: Incident) => (
+                          <div
+                            className="rounded-md border border-red-200 bg-red-50 p-3"
+                            key={incident.id}
+                          >
+                            <p className="font-medium text-red-800">
+                              Started {formatDateTime(incident.startedAt)}
+                            </p>
+                            <p className="mt-1 text-red-700">
+                              {incident.failureReason ?? "Monitor is down"}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-slate-600">No open incidents.</p>
                     )}
                   </div>
-                ))}
-                {selectedChecks.length === 0 && (
-                  <p className="text-slate-600">No checks recorded yet.</p>
-                )}
-              </div>
+
+                  <div>
+                    <h3 className="mb-2 font-semibold">Incident history</h3>
+                    <div className="space-y-2">
+                      {selectedDetail.incidents.slice(0, 5).map((incident) => (
+                        <div
+                          className="rounded-md border border-line p-3"
+                          key={incident.id}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="font-medium capitalize">
+                              {incident.status}
+                            </span>
+                            <span className="text-slate-600">
+                              {formatDuration(incident.durationSeconds)}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-slate-600">
+                            {formatDateTime(incident.startedAt)}
+                          </p>
+                        </div>
+                      ))}
+                      {selectedDetail.incidents.length === 0 && (
+                        <p className="text-slate-600">
+                          No incidents recorded yet.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="mb-2 font-semibold">Recent checks</h3>
+                    <div className="space-y-2">
+                      {selectedChecks.slice(0, 8).map((check) => (
+                        <div
+                          className="rounded-md border border-line p-3"
+                          key={check.id}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="font-medium">
+                              {check.ok ? "Passed" : "Failed"}
+                            </span>
+                            <span className="text-slate-600">
+                              {formatDateTime(check.checkedAt)}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-slate-600">
+                            HTTP {check.statusCode ?? "n/a"} ·{" "}
+                            {check.responseTimeMs ?? "n/a"} ms
+                          </p>
+                          {check.error && (
+                            <p className="mt-1 text-red-700">{check.error}</p>
+                          )}
+                        </div>
+                      ))}
+                      {selectedChecks.length === 0 && (
+                        <p className="text-slate-600">
+                          No checks recorded yet.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-600">Loading detail...</p>
+              )}
             </Card>
           )}
 

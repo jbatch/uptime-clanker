@@ -1,4 +1,4 @@
-import type { MonitorStatus } from "./schemas.js";
+import type { MonitorCheck, MonitorStatus, UptimeMetric } from "./schemas.js";
 
 export type CheckOutcome = {
   ok: boolean;
@@ -86,5 +86,46 @@ export function applyCheckOutcome(
     consecutiveFailures,
     openedIncident: false,
     resolvedIncident: false
+  };
+}
+
+export function calculateUptimeMetric(input: {
+  window: UptimeMetric["window"];
+  checks: MonitorCheck[];
+  now?: Date;
+}): UptimeMetric {
+  const now = input.now ?? new Date();
+  const windowStart =
+    input.window === "all"
+      ? null
+      : new Date(
+          now.getTime() -
+            {
+              "24h": 24 * 60 * 60 * 1000,
+              "7d": 7 * 24 * 60 * 60 * 1000,
+              "30d": 30 * 24 * 60 * 60 * 1000
+            }[input.window]
+        );
+  const checks = windowStart
+    ? input.checks.filter((check) => new Date(check.checkedAt) >= windowStart)
+    : input.checks;
+  const successfulChecks = checks.filter((check) => check.ok).length;
+  const responseTimes = checks
+    .map((check) => check.responseTimeMs)
+    .filter((value): value is number => value !== null);
+
+  return {
+    window: input.window,
+    totalChecks: checks.length,
+    successfulChecks,
+    uptimePercentage:
+      checks.length === 0 ? 0 : (successfulChecks / checks.length) * 100,
+    averageResponseTimeMs:
+      responseTimes.length === 0
+        ? null
+        : Math.round(
+            responseTimes.reduce((total, value) => total + value, 0) /
+              responseTimes.length
+          )
   };
 }

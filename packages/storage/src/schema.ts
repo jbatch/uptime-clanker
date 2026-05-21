@@ -54,11 +54,33 @@ export function migrate(db: DatabaseConnection): void {
       error TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS incidents (
+      id TEXT PRIMARY KEY,
+      monitor_id TEXT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+      owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status TEXT NOT NULL CHECK (status IN ('open', 'resolved')),
+      started_at TEXT NOT NULL,
+      resolved_at TEXT,
+      duration_seconds INTEGER,
+      failure_reason TEXT,
+      resolution_reason TEXT,
+      private_note TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS monitors_owner_user_id_idx
       ON monitors(owner_user_id);
 
     CREATE INDEX IF NOT EXISTS monitor_checks_monitor_checked_at_idx
       ON monitor_checks(monitor_id, checked_at DESC);
+
+    CREATE UNIQUE INDEX IF NOT EXISTS incidents_one_open_per_monitor_idx
+      ON incidents(monitor_id)
+      WHERE status = 'open';
+
+    CREATE INDEX IF NOT EXISTS incidents_owner_user_id_status_idx
+      ON incidents(owner_user_id, status, started_at DESC);
   `);
 
   if (!columnExists(db, "monitors", "deleted_at")) {

@@ -1,14 +1,18 @@
 import {
   loginResponseSchema,
+  monitorDetailResponseSchema,
   monitorChecksResponseSchema,
   userListResponseSchema,
   type CreateMonitorRequest,
+  type Incident,
   type CreateUserRequest,
   type LoginRequest,
   type LoginResponse,
   type Monitor,
   type MonitorCheck,
+  type MonitorDetailResponse,
   type PublicUser,
+  type UpdateIncidentRequest,
   type UpdateMonitorRequest,
   type UpdateUserDisabledRequest
 } from "@uptime-clanker/shared";
@@ -119,6 +123,39 @@ export async function listMonitorChecks(
     token
   });
   return monitorChecksResponseSchema.parse(response).checks;
+}
+
+export async function getMonitorDetail(
+  token: string,
+  monitorId: string
+): Promise<MonitorDetailResponse> {
+  const response = await request<unknown>(`/monitors/${monitorId}`, {
+    token
+  });
+  return monitorDetailResponseSchema.parse(response);
+}
+
+export async function listIncidents(token: string): Promise<Incident[]> {
+  const response = await request<{ incidents: Incident[] }>("/incidents", {
+    token
+  });
+  return response.incidents;
+}
+
+export async function updateIncident(
+  token: string,
+  incidentId: string,
+  input: UpdateIncidentRequest
+): Promise<Incident> {
+  const response = await request<{ incident: Incident }>(
+    `/incidents/${incidentId}`,
+    {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(input)
+    }
+  );
+  return response.incident;
 }
 
 export async function listUsers(token: string): Promise<PublicUser[]> {
