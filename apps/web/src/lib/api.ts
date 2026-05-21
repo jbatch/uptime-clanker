@@ -15,6 +15,7 @@ import {
   type MonitorCheck,
   type MonitorDetailResponse,
   type NotificationDelivery,
+  type NotificationChannel,
   type NotificationSettings,
   type PublicUser,
   type UpdateIncidentRequest,
@@ -190,6 +191,21 @@ export async function listNotificationDeliveries(
     token
   });
   return notificationDeliveriesResponseSchema.parse(response).deliveries;
+}
+
+export async function sendTestNotification(
+  token: string,
+  channel: NotificationChannel
+): Promise<NotificationDelivery> {
+  const response = await request<{ delivery: NotificationDelivery }>(
+    "/notification-settings/test",
+    {
+      method: "POST",
+      token,
+      body: JSON.stringify({ channel })
+    }
+  );
+  return response.delivery;
 }
 
 export async function getAdminDiagnostics(

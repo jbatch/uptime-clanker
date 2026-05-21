@@ -12,6 +12,14 @@ export type ApiConfig = {
   adminEmail: string | null;
   adminPassword: string | null;
   webOrigins: string[];
+  smtpHost: string | null;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUsername: string | null;
+  smtpPassword: string | null;
+  smtpFrom: string | null;
+  signalEndpoint: string | null;
+  signalToken: string | null;
 };
 
 function readWebOrigins(): string[] {
@@ -38,6 +46,14 @@ export function readConfig(): ApiConfig {
     jwtSecret: process.env.JWT_SECRET ?? "dev-only-change-me",
     adminEmail: process.env.ADMIN_EMAIL ?? null,
     adminPassword: process.env.ADMIN_PASSWORD ?? null,
-    webOrigins: readWebOrigins()
+    webOrigins: readWebOrigins(),
+    smtpHost: process.env.SMTP_HOST ?? null,
+    smtpPort: Number.parseInt(process.env.SMTP_PORT ?? "587", 10),
+    smtpSecure: process.env.SMTP_SECURE === "true",
+    smtpUsername: process.env.SMTP_USERNAME ?? null,
+    smtpPassword: process.env.SMTP_PASSWORD ?? null,
+    smtpFrom: process.env.SMTP_FROM ?? null,
+    signalEndpoint: process.env.SIGNAL_ENDPOINT ?? null,
+    signalToken: process.env.SIGNAL_TOKEN ?? null
   };
 }

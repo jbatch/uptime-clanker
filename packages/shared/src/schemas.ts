@@ -176,7 +176,8 @@ export type NotificationChannel = z.infer<typeof notificationChannelSchema>;
 
 export const notificationEventTypeSchema = z.enum([
   "monitor_down",
-  "monitor_recovered"
+  "monitor_recovered",
+  "test"
 ]);
 export type NotificationEventType = z.infer<
   typeof notificationEventTypeSchema
@@ -220,8 +221,8 @@ export type UpdateNotificationSettingsRequest = z.infer<
 export const notificationDeliverySchema = z.object({
   id: z.string().uuid(),
   userId: z.string().uuid(),
-  monitorId: z.string().uuid(),
-  incidentId: z.string().uuid(),
+  monitorId: z.string().uuid().nullable(),
+  incidentId: z.string().uuid().nullable(),
   channel: notificationChannelSchema,
   eventType: notificationEventTypeSchema,
   status: notificationDeliveryStatusSchema,
@@ -243,6 +244,13 @@ export const notificationDeliveriesResponseSchema = z.object({
 });
 export type NotificationDeliveriesResponse = z.infer<
   typeof notificationDeliveriesResponseSchema
+>;
+
+export const testNotificationRequestSchema = z.object({
+  channel: notificationChannelSchema
+});
+export type TestNotificationRequest = z.infer<
+  typeof testNotificationRequestSchema
 >;
 
 export const adminDiagnosticsSchema = z.object({

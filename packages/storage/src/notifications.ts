@@ -23,8 +23,8 @@ type NotificationSettingsRow = {
 type NotificationDeliveryRow = {
   id: string;
   user_id: string;
-  monitor_id: string;
-  incident_id: string;
+  monitor_id: string | null;
+  incident_id: string | null;
   channel: NotificationChannel;
   event_type: NotificationEventType;
   status: NotificationDeliveryStatus;
@@ -156,8 +156,8 @@ export class NotificationRepository {
 
   recordDelivery(input: {
     userId: string;
-    monitorId: string;
-    incidentId: string;
+    monitorId?: string | null;
+    incidentId?: string | null;
     channel: NotificationChannel;
     eventType: NotificationEventType;
     status: NotificationDeliveryStatus;
@@ -168,8 +168,8 @@ export class NotificationRepository {
     const delivery: NotificationDelivery = {
       id: randomUUID(),
       userId: input.userId,
-      monitorId: input.monitorId,
-      incidentId: input.incidentId,
+      monitorId: input.monitorId ?? null,
+      incidentId: input.incidentId ?? null,
       channel: input.channel,
       eventType: input.eventType,
       status: input.status,

@@ -398,6 +398,52 @@ describe("api app", () => {
     ]);
   });
 
+  it("sends test notifications into the delivery log", async () => {
+    const { app } = await testApp();
+    const login = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        email: "admin@example.com",
+        password: "correct horse battery staple"
+      }
+    });
+    const token = login.json().token as string;
+
+    await app.inject({
+      method: "PUT",
+      url: "/notification-settings",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        emailEnabled: true,
+        slackEnabled: false,
+        signalEnabled: false,
+        emailAddress: "alerts@example.com",
+        slackWebhookUrl: null,
+        signalRecipient: null
+      }
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/notification-settings/test",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        channel: "email"
+      }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().delivery).toMatchObject({
+      channel: "email",
+      eventType: "test",
+      status: "failed",
+      monitorId: null,
+      incidentId: null,
+      errorMessage: "SMTP host and from address are required"
+    });
+  });
+
   it("returns admin diagnostics", async () => {
     const { app, diagnostics } = await testApp();
     const login = await app.inject({

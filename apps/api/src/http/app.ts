@@ -4,6 +4,7 @@ import {
   createUserRequestSchema,
   healthResponseSchema,
   loginRequestSchema,
+  testNotificationRequestSchema,
   updateIncidentRequestSchema,
   updateMonitorRequestSchema,
   updateNotificationSettingsRequestSchema,
@@ -30,6 +31,7 @@ import {
 } from "../auth/jwt.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import type { ApiConfig } from "../config.js";
+import { sendTestNotification } from "../services/testNotifications.js";
 
 type Dependencies = {
   config: ApiConfig;
@@ -425,6 +427,34 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
         isAdmin: request.auth.role === "admin"
       })
     })
+  );
+
+  app.post(
+    "/notification-settings/test",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+      }
+    },
+    async (request, reply) => {
+      const user = deps.users.findById(request.auth.userId);
+
+      if (!user || user.disabled) {
+        return error(reply, 401, "unauthorized", "User is not available");
+      }
+
+      const body = testNotificationRequestSchema.parse(request.body);
+      const settings = deps.notifications.getSettings(request.auth.userId);
+      const delivery = await sendTestNotification({
+        channel: body.channel,
+        config: deps.config,
+        notifications: deps.notifications,
+        settings,
+        user
+      });
+
+      return { delivery };
+    }
   );
 
   app.post(

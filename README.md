@@ -152,6 +152,10 @@ records a delivery row for each channel when a monitor goes down or recovers.
 Disabled channels are recorded as skipped so owners and admins can see why an
 alert did not go out.
 
+Users can also send a test notification for email, Slack, or Signal from the
+same settings panel. Test attempts are recorded in the delivery log with the
+`test` event type and no monitor or incident attached.
+
 Provider configuration:
 
 - Email uses SMTP from `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,

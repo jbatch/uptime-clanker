@@ -6,6 +6,7 @@ import type {
   Monitor,
   MonitorCheck,
   MonitorDetailResponse,
+  NotificationChannel,
   NotificationDelivery,
   NotificationSettings,
   PublicUser
@@ -38,6 +39,7 @@ import {
   listMonitors,
   listUsers,
   login,
+  sendTestNotification,
   setUserDisabled,
   updateMonitor,
   updateNotificationSettings
@@ -391,6 +393,24 @@ export function App() {
     }
   }
 
+  async function handleSendTestNotification(channel: NotificationChannel) {
+    if (!token) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      await sendTestNotification(token, channel);
+      setNotificationDeliveries(await listNotificationDeliveries(token));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send test");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleSetUserDisabled(targetUser: PublicUser) {
     if (!token) {
       return;
@@ -661,6 +681,15 @@ export function App() {
                   placeholder="alerts@example.com"
                   type="email"
                 />
+                <Button
+                  className="w-full"
+                  disabled={loading}
+                  onClick={() => handleSendTestNotification("email")}
+                  type="button"
+                  variant="secondary"
+                >
+                  Send email test
+                </Button>
 
                 <label className="flex items-center gap-3 text-sm">
                   <input
@@ -677,6 +706,15 @@ export function App() {
                   placeholder="https://hooks.slack.com/services/..."
                   type="url"
                 />
+                <Button
+                  className="w-full"
+                  disabled={loading}
+                  onClick={() => handleSendTestNotification("slack")}
+                  type="button"
+                  variant="secondary"
+                >
+                  Send Slack test
+                </Button>
 
                 <label className="flex items-center gap-3 text-sm">
                   <input
@@ -692,6 +730,15 @@ export function App() {
                   name="signalRecipient"
                   placeholder="+15551234567"
                 />
+                <Button
+                  className="w-full"
+                  disabled={loading}
+                  onClick={() => handleSendTestNotification("signal")}
+                  type="button"
+                  variant="secondary"
+                >
+                  Send Signal test
+                </Button>
 
                 <Button className="w-full" disabled={loading} type="submit">
                   Save notifications
