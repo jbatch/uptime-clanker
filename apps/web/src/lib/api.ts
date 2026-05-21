@@ -1,12 +1,15 @@
 import {
   loginResponseSchema,
+  monitorChecksResponseSchema,
   userListResponseSchema,
   type CreateMonitorRequest,
   type CreateUserRequest,
   type LoginRequest,
   type LoginResponse,
   type Monitor,
+  type MonitorCheck,
   type PublicUser,
+  type UpdateMonitorRequest,
   type UpdateUserDisabledRequest
 } from "@uptime-clanker/shared";
 
@@ -76,6 +79,46 @@ export async function createMonitor(
     body: JSON.stringify(input)
   });
   return response.monitor;
+}
+
+export async function updateMonitor(
+  token: string,
+  monitorId: string,
+  input: UpdateMonitorRequest
+): Promise<Monitor> {
+  const response = await request<{ monitor: Monitor }>(
+    `/monitors/${monitorId}`,
+    {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(input)
+    }
+  );
+  return response.monitor;
+}
+
+export async function deleteMonitor(
+  token: string,
+  monitorId: string
+): Promise<void> {
+  await fetch(`${apiBaseUrl}/monitors/${monitorId}`, {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${token}` }
+  }).then((response) => {
+    if (!response.ok) {
+      throw new Error("Could not delete monitor");
+    }
+  });
+}
+
+export async function listMonitorChecks(
+  token: string,
+  monitorId: string
+): Promise<MonitorCheck[]> {
+  const response = await request<unknown>(`/monitors/${monitorId}/checks`, {
+    token
+  });
+  return monitorChecksResponseSchema.parse(response).checks;
 }
 
 export async function listUsers(token: string): Promise<PublicUser[]> {

@@ -69,6 +69,16 @@ export const createMonitorRequestSchema = z.object({
 });
 export type CreateMonitorRequest = z.infer<typeof createMonitorRequestSchema>;
 
+export const updateMonitorRequestSchema = createMonitorRequestSchema
+  .extend({
+    enabled: z.boolean()
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one monitor field must be provided"
+  });
+export type UpdateMonitorRequest = z.infer<typeof updateMonitorRequestSchema>;
+
 export const monitorSchema = z.object({
   id: z.string().uuid(),
   ownerUserId: z.string().uuid(),
@@ -90,6 +100,22 @@ export const monitorSchema = z.object({
   updatedAt: z.string().datetime()
 });
 export type Monitor = z.infer<typeof monitorSchema>;
+
+export const monitorCheckSchema = z.object({
+  id: z.string().uuid(),
+  monitorId: z.string().uuid(),
+  checkedAt: z.string().datetime(),
+  ok: z.boolean(),
+  statusCode: z.number().int().nullable(),
+  responseTimeMs: z.number().int().nullable(),
+  error: z.string().nullable()
+});
+export type MonitorCheck = z.infer<typeof monitorCheckSchema>;
+
+export const monitorChecksResponseSchema = z.object({
+  checks: z.array(monitorCheckSchema)
+});
+export type MonitorChecksResponse = z.infer<typeof monitorChecksResponseSchema>;
 
 export const healthResponseSchema = z.object({
   ok: z.boolean(),

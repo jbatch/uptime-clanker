@@ -1,5 +1,16 @@
 import type { DatabaseConnection } from "./connection.js";
 
+function columnExists(
+  db: DatabaseConnection,
+  tableName: string,
+  columnName: string
+): boolean {
+  const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{
+    name: string;
+  }>;
+  return rows.some((row) => row.name === columnName);
+}
+
 export function migrate(db: DatabaseConnection): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -33,7 +44,24 @@ export function migrate(db: DatabaseConnection): void {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS monitor_checks (
+      id TEXT PRIMARY KEY,
+      monitor_id TEXT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+      checked_at TEXT NOT NULL,
+      ok INTEGER NOT NULL,
+      status_code INTEGER,
+      response_time_ms INTEGER,
+      error TEXT
+    );
+
     CREATE INDEX IF NOT EXISTS monitors_owner_user_id_idx
       ON monitors(owner_user_id);
+
+    CREATE INDEX IF NOT EXISTS monitor_checks_monitor_checked_at_idx
+      ON monitor_checks(monitor_id, checked_at DESC);
   `);
+
+  if (!columnExists(db, "monitors", "deleted_at")) {
+    db.exec("ALTER TABLE monitors ADD COLUMN deleted_at TEXT");
+  }
 }

@@ -409,6 +409,8 @@ Suggested workspace layout:
 - `apps/api`: TypeScript backend API.
 - `apps/worker`: TypeScript background worker.
 - `packages/shared`: shared schemas, types, and domain helpers.
+- `packages/storage`: storage schema and repositories shared by backend
+  processes.
 
 ## 9. Suggested Tech Stack
 
@@ -421,8 +423,8 @@ Preferred starting point:
 - Zod for runtime schema validation and shared API/domain types
 - Tailwind CSS
 - shadcn/ui or equivalent component primitives
-- Hand-rolled username/password auth using modern password hashing and signed
-  JWT access tokens
+- Hand-rolled username/password auth using Node `crypto.scrypt` password hashing
+  and signed JWT access tokens
 - Nodemailer for SMTP email
 - Slack incoming webhooks
 - Signal adapter with configurable backend

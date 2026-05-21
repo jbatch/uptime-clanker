@@ -1,10 +1,12 @@
+import {
+  migrate,
+  MonitorRepository,
+  openDatabase,
+  UserRepository
+} from "@uptime-clanker/storage";
 import { describe, expect, it } from "vitest";
 import { readConfig } from "../config.js";
-import { openDatabase } from "../db/connection.js";
-import { migrate } from "../db/schema.js";
 import { createApp } from "./app.js";
-import { MonitorRepository } from "../repositories/monitors.js";
-import { UserRepository } from "../repositories/users.js";
 import { ensureBootstrapAdmin } from "../services/bootstrap.js";
 
 async function testApp() {
@@ -26,7 +28,7 @@ async function testApp() {
   });
   const app = await createApp({ config, users, monitors });
 
-  return { app };
+  return { app, monitors };
 }
 
 describe("api app", () => {
@@ -82,6 +84,90 @@ describe("api app", () => {
       url: "https://example.com",
       status: "unknown"
     });
+  });
+
+  it("updates, soft deletes, and lists check history for a monitor", async () => {
+    const { app, monitors } = await testApp();
+    const login = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        email: "admin@example.com",
+        password: "correct horse battery staple"
+      }
+    });
+    const token = login.json().token as string;
+
+    const createResponse = await app.inject({
+      method: "POST",
+      url: "/monitors",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        name: "Example",
+        url: "https://example.com",
+        intervalSeconds: 300,
+        timeoutSeconds: 10,
+        failureThreshold: 2,
+        recoveryThreshold: 2
+      }
+    });
+    const createdMonitor = createResponse.json().monitor as { id: string };
+
+    const updateResponse = await app.inject({
+      method: "PATCH",
+      url: `/monitors/${createdMonitor.id}`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        name: "Example Website",
+        enabled: false
+      }
+    });
+
+    expect(updateResponse.statusCode).toBe(200);
+    expect(updateResponse.json().monitor).toMatchObject({
+      name: "Example Website",
+      enabled: false,
+      status: "paused"
+    });
+
+    const monitor = monitors.findById(createdMonitor.id);
+    expect(monitor).not.toBeNull();
+
+    monitors.recordCheckResult({
+      monitor: monitor!,
+      outcome: {
+        ok: true,
+        statusCode: 200,
+        responseTimeMs: 33,
+        error: null
+      },
+      checkedAt: "2026-05-21T00:00:00.000Z"
+    });
+
+    const checksResponse = await app.inject({
+      method: "GET",
+      url: `/monitors/${createdMonitor.id}/checks`,
+      headers: { authorization: `Bearer ${token}` }
+    });
+
+    expect(checksResponse.statusCode).toBe(200);
+    expect(checksResponse.json().checks).toHaveLength(1);
+
+    const deleteResponse = await app.inject({
+      method: "DELETE",
+      url: `/monitors/${createdMonitor.id}`,
+      headers: { authorization: `Bearer ${token}` }
+    });
+
+    expect(deleteResponse.statusCode).toBe(204);
+
+    const listResponse = await app.inject({
+      method: "GET",
+      url: "/monitors",
+      headers: { authorization: `Bearer ${token}` }
+    });
+
+    expect(listResponse.json().monitors).toEqual([]);
   });
 
   it("lets an admin create and disable a trusted user", async () => {

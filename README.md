@@ -5,7 +5,7 @@ initial product scope is intentionally private and narrow: log in, add HTTPS
 URLs, check that they return HTTP `200`, track history over time, and alert the
 owner when something changes state.
 
-The current repository is in Milestone 2: auth and user management.
+The current repository is in Milestone 3: HTTPS monitors.
 
 ## Project Shape
 
@@ -16,6 +16,8 @@ This is a PNPM TypeScript workspace:
 - `apps/worker`: background worker process foundation.
 - `packages/shared`: shared Zod schemas, inferred TypeScript types, and domain
   helpers.
+- `packages/storage`: SQLite schema and repository layer shared by the API and
+  worker.
 - `docs/PRODUCT_REQUIREMENTS.md`: current product requirements.
 - `AGENTS.md`: working rules for autonomous agents in this repo.
 
@@ -64,7 +66,9 @@ Default local services:
 - API health: `http://127.0.0.1:4000/health`
 
 The local dev server does not require Docker image builds. SQLite data is stored
-at `apps/api/.data/uptime-clanker.sqlite` by default.
+at `apps/api/.data/uptime-clanker.sqlite` by default. The example
+`DATABASE_PATH` is written so both `apps/api` and `apps/worker` resolve the same
+database while running through PNPM workspace scripts.
 
 ## Validation
 
@@ -88,7 +92,8 @@ Current automated coverage includes:
 - Shared monitor state transition tests.
 - API login and monitor creation tests using an in-memory SQLite database.
 - Admin user-management tests using an in-memory SQLite database.
-- Worker tick boundary tests.
+- Monitor CRUD and check-history tests using an in-memory SQLite database.
+- Worker tick tests using an in-memory SQLite database.
 
 ## Auth
 
@@ -115,19 +120,18 @@ Implemented:
 - PNPM workspace.
 - Vite React app shell.
 - Fastify API.
-- SQLite repository boundary.
+- Shared SQLite schema and repository layer.
 - Bootstrap admin.
 - JWT login and `/auth/me`.
 - Admin user list/create/enable/disable endpoints.
 - Basic account panel and admin user-management panel.
-- Basic monitor create/list endpoints.
-- Worker process foundation.
+- Monitor create/list/edit/pause/resume/delete endpoints.
+- Monitor check result persistence and recent check history.
+- Worker loop that runs due HTTPS checks and updates monitor status.
 - Lint, format, typecheck, test, and build scripts.
 
 Not implemented yet:
 
-- Real HTTPS check execution.
-- Check result storage.
 - Incident creation/resolution.
 - Notification delivery.
 - Uptime reports and charts.

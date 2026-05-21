@@ -4,9 +4,14 @@ import {
   createUserRequestSchema,
   healthResponseSchema,
   loginRequestSchema,
+  updateMonitorRequestSchema,
   updateUserDisabledRequestSchema,
   type PublicUser
 } from "@uptime-clanker/shared";
+import type {
+  MonitorRepository,
+  UserRepository
+} from "@uptime-clanker/storage";
 import Fastify, {
   type FastifyInstance,
   type FastifyReply,
@@ -21,8 +26,6 @@ import {
 } from "../auth/jwt.js";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import type { ApiConfig } from "../config.js";
-import type { MonitorRepository } from "../repositories/monitors.js";
-import type { UserRepository } from "../repositories/users.js";
 
 type Dependencies = {
   config: ApiConfig;
@@ -200,6 +203,31 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
     }
   );
 
+  app.get(
+    "/monitors/:monitorId/checks",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+      }
+    },
+    async (request, reply) => {
+      const params = z
+        .object({ monitorId: z.string().uuid() })
+        .parse(request.params);
+      const monitor = deps.monitors.findForUser({
+        monitorId: params.monitorId,
+        userId: request.auth.userId,
+        isAdmin: request.auth.role === "admin"
+      });
+
+      if (!monitor) {
+        return error(reply, 404, "not_found", "Monitor not found");
+      }
+
+      return { checks: deps.monitors.listRecentChecks(monitor.id) };
+    }
+  );
+
   app.post(
     "/monitors",
     {
@@ -216,6 +244,60 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
           ownerUserId: request.auth.userId
         })
       };
+    }
+  );
+
+  app.patch(
+    "/monitors/:monitorId",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+      }
+    },
+    async (request, reply) => {
+      const params = z
+        .object({ monitorId: z.string().uuid() })
+        .parse(request.params);
+      const monitor = deps.monitors.findForUser({
+        monitorId: params.monitorId,
+        userId: request.auth.userId,
+        isAdmin: request.auth.role === "admin"
+      });
+
+      if (!monitor) {
+        return error(reply, 404, "not_found", "Monitor not found");
+      }
+
+      const body = updateMonitorRequestSchema.parse(request.body);
+      const updatedMonitor = deps.monitors.update(monitor.id, body);
+
+      return { monitor: updatedMonitor };
+    }
+  );
+
+  app.delete(
+    "/monitors/:monitorId",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+      }
+    },
+    async (request, reply) => {
+      const params = z
+        .object({ monitorId: z.string().uuid() })
+        .parse(request.params);
+      const monitor = deps.monitors.findForUser({
+        monitorId: params.monitorId,
+        userId: request.auth.userId,
+        isAdmin: request.auth.role === "admin"
+      });
+
+      if (!monitor) {
+        return error(reply, 404, "not_found", "Monitor not found");
+      }
+
+      deps.monitors.softDelete(monitor.id);
+      return reply.status(204).send();
     }
   );
 

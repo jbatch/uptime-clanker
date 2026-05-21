@@ -1,6 +1,6 @@
+import type { UserRepository } from "@uptime-clanker/storage";
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "../auth/password.js";
-import type { UserRepository } from "../repositories/users.js";
 
 export async function ensureBootstrapAdmin(input: {
   users: UserRepository;

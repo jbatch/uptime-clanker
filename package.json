@@ -7,12 +7,12 @@
   "scripts": {
     "build": "pnpm -r build",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
-    "dev": "pnpm --filter @uptime-clanker/shared build && pnpm -r --parallel --filter './apps/*' dev",
+    "dev": "pnpm --filter @uptime-clanker/shared build && pnpm --filter @uptime-clanker/storage build && pnpm -r --parallel --filter './apps/*' dev",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "test": "pnpm --filter @uptime-clanker/shared build && vitest run",
-    "typecheck": "pnpm --filter @uptime-clanker/shared build && pnpm --filter @uptime-clanker/shared typecheck && pnpm --filter './apps/*' typecheck"
+    "test": "pnpm --filter @uptime-clanker/shared build && pnpm --filter @uptime-clanker/storage build && vitest run",
+    "typecheck": "pnpm --filter @uptime-clanker/shared build && pnpm --filter @uptime-clanker/storage build && pnpm --filter @uptime-clanker/shared typecheck && pnpm --filter @uptime-clanker/storage typecheck && pnpm --filter './apps/*' typecheck"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

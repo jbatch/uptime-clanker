@@ -1,5 +1,5 @@
 import type { PublicUser, UserRole } from "@uptime-clanker/shared";
-import type { DatabaseConnection } from "../db/connection.js";
+import type { DatabaseConnection } from "./connection.js";
 
 export type UserRecord = PublicUser & {
   passwordHash: string;

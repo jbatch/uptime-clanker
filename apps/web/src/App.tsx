@@ -2,6 +2,7 @@ import type {
   CreateMonitorRequest,
   CreateUserRequest,
   Monitor,
+  MonitorCheck,
   PublicUser
 } from "@uptime-clanker/shared";
 import {
@@ -20,11 +21,14 @@ import { Card } from "./components/Card.js";
 import {
   createMonitor,
   createUser,
+  deleteMonitor,
   getMe,
+  listMonitorChecks,
   listMonitors,
   listUsers,
   login,
-  setUserDisabled
+  setUserDisabled,
+  updateMonitor
 } from "./lib/api.js";
 
 const tokenStorageKey = "uptime-clanker-token";
@@ -36,6 +40,11 @@ export function App() {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [users, setUsers] = useState<PublicUser[]>([]);
   const [monitors, setMonitors] = useState<Monitor[]>([]);
+  const [editingMonitor, setEditingMonitor] = useState<Monitor | null>(null);
+  const [selectedMonitorId, setSelectedMonitorId] = useState<string | null>(
+    null
+  );
+  const [selectedChecks, setSelectedChecks] = useState<MonitorCheck[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -65,6 +74,17 @@ export function App() {
       setMonitors([]);
     });
   }, []);
+
+  useEffect(() => {
+    if (!token || !selectedMonitorId) {
+      setSelectedChecks([]);
+      return;
+    }
+
+    listMonitorChecks(token, selectedMonitorId)
+      .then(setSelectedChecks)
+      .catch(() => setSelectedChecks([]));
+  }, [selectedMonitorId, token, monitors]);
 
   const statusCounts = useMemo(
     () =>
@@ -101,7 +121,7 @@ export function App() {
     }
   }
 
-  async function handleCreateMonitor(event: FormEvent<HTMLFormElement>) {
+  async function handleSaveMonitor(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!token) {
@@ -115,18 +135,67 @@ export function App() {
     const input: CreateMonitorRequest = {
       name: String(formData.get("name")),
       url: String(formData.get("url")),
-      intervalSeconds: Number(formData.get("intervalSeconds")) as 300,
+      intervalSeconds: Number(
+        formData.get("intervalSeconds")
+      ) as CreateMonitorRequest["intervalSeconds"],
       timeoutSeconds: 10,
       failureThreshold: 2,
       recoveryThreshold: 2
     };
 
     try {
-      await createMonitor(token, input);
+      if (editingMonitor) {
+        await updateMonitor(token, editingMonitor.id, input);
+        setEditingMonitor(null);
+      } else {
+        await createMonitor(token, input);
+      }
       event.currentTarget.reset();
       await refresh(token);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create monitor");
+      setError(err instanceof Error ? err.message : "Could not save monitor");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleToggleMonitor(monitor: Monitor) {
+    if (!token) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      await updateMonitor(token, monitor.id, { enabled: !monitor.enabled });
+      await refresh(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update monitor");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleDeleteMonitor(monitor: Monitor) {
+    if (!token) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      await deleteMonitor(token, monitor.id);
+      if (selectedMonitorId === monitor.id) {
+        setSelectedMonitorId(null);
+      }
+      if (editingMonitor?.id === monitor.id) {
+        setEditingMonitor(null);
+      }
+      await refresh(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete monitor");
     } finally {
       setLoading(false);
     }
@@ -187,6 +256,9 @@ export function App() {
     setUser(null);
     setUsers([]);
     setMonitors([]);
+    setEditingMonitor(null);
+    setSelectedMonitorId(null);
+    setSelectedChecks([]);
   }
 
   if (!token || !user) {
@@ -285,6 +357,7 @@ export function App() {
                     <th className="px-4 py-3 font-medium">Status</th>
                     <th className="px-4 py-3 font-medium">Interval</th>
                     <th className="px-4 py-3 font-medium">Last checked</th>
+                    <th className="px-4 py-3 font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -300,6 +373,48 @@ export function App() {
                       </td>
                       <td className="px-4 py-3">
                         {monitor.lastCheckedAt ?? "Not checked yet"}
+                        {monitor.lastError && (
+                          <p className="mt-1 text-red-700">
+                            {monitor.lastError}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            onClick={() => {
+                              setEditingMonitor(monitor);
+                              setSelectedMonitorId(monitor.id);
+                            }}
+                            type="button"
+                            variant="secondary"
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            disabled={loading}
+                            onClick={() => handleToggleMonitor(monitor)}
+                            type="button"
+                            variant="secondary"
+                          >
+                            {monitor.enabled ? "Pause" : "Resume"}
+                          </Button>
+                          <Button
+                            onClick={() => setSelectedMonitorId(monitor.id)}
+                            type="button"
+                            variant="secondary"
+                          >
+                            Checks
+                          </Button>
+                          <Button
+                            disabled={loading}
+                            onClick={() => handleDeleteMonitor(monitor)}
+                            type="button"
+                            variant="secondary"
+                          >
+                            Delete
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -307,7 +422,7 @@ export function App() {
                     <tr>
                       <td
                         className="px-4 py-8 text-center text-slate-600"
-                        colSpan={4}
+                        colSpan={5}
                       >
                         No monitors yet.
                       </td>
@@ -346,13 +461,20 @@ export function App() {
           <Card>
             <div className="mb-4 flex items-center gap-2">
               <Plus size={18} aria-hidden="true" />
-              <h2 className="text-lg font-semibold">Add monitor</h2>
+              <h2 className="text-lg font-semibold">
+                {editingMonitor ? "Edit monitor" : "Add monitor"}
+              </h2>
             </div>
-            <form className="space-y-4" onSubmit={handleCreateMonitor}>
+            <form
+              className="space-y-4"
+              key={editingMonitor?.id ?? "new-monitor"}
+              onSubmit={handleSaveMonitor}
+            >
               <label className="block">
                 <span className="text-sm font-medium">Name</span>
                 <input
                   className="mt-1 h-10 w-full rounded-md border border-line px-3"
+                  defaultValue={editingMonitor?.name}
                   name="name"
                   required
                 />
@@ -361,6 +483,7 @@ export function App() {
                 <span className="text-sm font-medium">HTTPS URL</span>
                 <input
                   className="mt-1 h-10 w-full rounded-md border border-line px-3"
+                  defaultValue={editingMonitor?.url}
                   name="url"
                   placeholder="https://example.com"
                   required
@@ -371,7 +494,7 @@ export function App() {
                 <select
                   className="mt-1 h-10 w-full rounded-md border border-line px-3"
                   name="intervalSeconds"
-                  defaultValue="300"
+                  defaultValue={String(editingMonitor?.intervalSeconds ?? 300)}
                 >
                   <option value="60">1 minute</option>
                   <option value="300">5 minutes</option>
@@ -382,10 +505,53 @@ export function App() {
               </label>
               {error && <p className="text-sm text-red-700">{error}</p>}
               <Button className="w-full" disabled={loading} type="submit">
-                Create monitor
+                {editingMonitor ? "Save monitor" : "Create monitor"}
               </Button>
+              {editingMonitor && (
+                <Button
+                  className="w-full"
+                  onClick={() => setEditingMonitor(null)}
+                  type="button"
+                  variant="secondary"
+                >
+                  Cancel edit
+                </Button>
+              )}
             </form>
           </Card>
+
+          {selectedMonitorId && (
+            <Card>
+              <h2 className="mb-4 text-lg font-semibold">Recent checks</h2>
+              <div className="space-y-2 text-sm">
+                {selectedChecks.map((check) => (
+                  <div
+                    className="rounded-md border border-line p-3"
+                    key={check.id}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-medium">
+                        {check.ok ? "Passed" : "Failed"}
+                      </span>
+                      <span className="text-slate-600">
+                        {new Date(check.checkedAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-slate-600">
+                      HTTP {check.statusCode ?? "n/a"} ·{" "}
+                      {check.responseTimeMs ?? "n/a"} ms
+                    </p>
+                    {check.error && (
+                      <p className="mt-1 text-red-700">{check.error}</p>
+                    )}
+                  </div>
+                ))}
+                {selectedChecks.length === 0 && (
+                  <p className="text-slate-600">No checks recorded yet.</p>
+                )}
+              </div>
+            </Card>
+          )}
 
           {user.role === "admin" && (
             <Card>
