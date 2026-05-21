@@ -30,9 +30,11 @@ function mapUser(row: UserRow): UserRecord {
 export class UserRepository {
   constructor(private readonly db: DatabaseConnection) {}
 
-  countAdmins(): number {
+  countActiveAdmins(): number {
     const row = this.db
-      .prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'")
+      .prepare(
+        "SELECT COUNT(*) AS count FROM users WHERE role = 'admin' AND disabled = 0"
+      )
       .get() as { count: number };
     return row.count;
   }
@@ -64,6 +66,38 @@ export class UserRepository {
       disabled: false,
       createdAt: input.createdAt
     };
+  }
+
+  upsertBootstrapAdmin(input: {
+    id: string;
+    email: string;
+    name: string;
+    passwordHash: string;
+    createdAt: string;
+  }): PublicUser {
+    this.db
+      .prepare(
+        `
+          INSERT INTO users (
+            id, email, name, password_hash, role, disabled, created_at
+          )
+          VALUES (@id, @email, @name, @passwordHash, 'admin', 0, @createdAt)
+          ON CONFLICT(email) DO UPDATE SET
+            name = excluded.name,
+            password_hash = excluded.password_hash,
+            role = 'admin',
+            disabled = 0
+        `
+      )
+      .run(input);
+
+    const user = this.findByEmail(input.email);
+
+    if (!user) {
+      throw new Error("Bootstrap admin was not available after upsert");
+    }
+
+    return user;
   }
 
   findByEmail(email: string): UserRecord | null {

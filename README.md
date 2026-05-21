@@ -48,8 +48,10 @@ ADMIN_EMAIL=you@example.com
 ADMIN_PASSWORD=use-a-long-local-password
 ```
 
-The API bootstraps the first admin user from `ADMIN_EMAIL` and `ADMIN_PASSWORD`
-when no admin exists yet.
+The API bootstraps an active admin user from `ADMIN_EMAIL` and `ADMIN_PASSWORD`
+when no active admin exists yet. If the configured email already exists but is
+disabled or not an admin, startup promotes it to admin, enables it, and resets
+the password from `ADMIN_PASSWORD`.
 
 ## Development
 

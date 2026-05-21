@@ -10,17 +10,16 @@ export async function ensureBootstrapAdmin(input: {
   if (
     !input.adminEmail ||
     !input.adminPassword ||
-    input.users.countAdmins() > 0
+    input.users.countActiveAdmins() > 0
   ) {
     return;
   }
 
-  await input.users.create({
+  await input.users.upsertBootstrapAdmin({
     id: randomUUID(),
     email: input.adminEmail,
     name: "Admin",
     passwordHash: await hashPassword(input.adminPassword),
-    role: "admin",
     createdAt: new Date().toISOString()
   });
 }

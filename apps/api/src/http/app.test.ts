@@ -80,6 +80,58 @@ describe("api app", () => {
     });
   });
 
+  it("recovers the bootstrap admin when no active admin exists", async () => {
+    const config = {
+      ...readConfig(),
+      databasePath: ":memory:",
+      jwtSecret: "test-secret",
+      adminEmail: "admin@example.com",
+      adminPassword: "correct horse battery staple"
+    };
+    const db = openDatabase(config.databasePath);
+    migrate(db);
+    const users = new UserRepository(db);
+
+    await users.create({
+      id: "00000000-0000-4000-8000-000000000021",
+      email: "admin@example.com",
+      name: "Locked Admin",
+      passwordHash: "old-hash",
+      role: "user",
+      createdAt: "2026-05-21T00:00:00.000Z"
+    });
+    users.setDisabled("00000000-0000-4000-8000-000000000021", true);
+
+    await ensureBootstrapAdmin({
+      users,
+      adminEmail: config.adminEmail,
+      adminPassword: config.adminPassword
+    });
+
+    const app = await createApp({
+      config,
+      users,
+      monitors: new MonitorRepository(db),
+      notifications: new NotificationRepository(db),
+      diagnostics: new DiagnosticsRepository(db)
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        email: "admin@example.com",
+        password: "correct horse battery staple"
+      }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().user).toMatchObject({
+      email: "admin@example.com",
+      role: "admin",
+      disabled: false
+    });
+  });
+
   it("creates a monitor using the shared Zod contract", async () => {
     const { app } = await testApp();
     const login = await app.inject({
