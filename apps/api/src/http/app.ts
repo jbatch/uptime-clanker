@@ -4,6 +4,7 @@ import {
   createUserRequestSchema,
   healthResponseSchema,
   loginRequestSchema,
+  updateUserDisabledRequestSchema,
   type PublicUser
 } from "@uptime-clanker/shared";
 import Fastify, {
@@ -12,7 +13,7 @@ import Fastify, {
   type FastifyRequest
 } from "fastify";
 import { randomUUID } from "node:crypto";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import {
   signAuthToken,
   verifyAuthToken,
@@ -150,12 +151,27 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
     };
   });
 
+  async function requireActiveUser(
+    request: FastifyRequest,
+    reply: FastifyReply
+  ) {
+    await requireAuth(request, reply, deps.config);
+
+    if (reply.sent) {
+      return;
+    }
+
+    const user = deps.users.findById(request.auth.userId);
+
+    if (!user || user.disabled) {
+      error(reply, 401, "unauthorized", "User is not available");
+    }
+  }
+
   app.get(
     "/auth/me",
     {
-      preHandler: async (request, reply) => {
-        await requireAuth(request, reply, deps.config);
-      }
+      preHandler: requireActiveUser
     },
     async (request, reply) => {
       const user = deps.users.findById(request.auth.userId);
@@ -172,7 +188,7 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
     "/monitors",
     {
       preHandler: async (request, reply) => {
-        await requireAuth(request, reply, deps.config);
+        await requireActiveUser(request, reply);
       }
     },
     async (request) => {
@@ -188,7 +204,7 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
     "/monitors",
     {
       preHandler: async (request, reply) => {
-        await requireAuth(request, reply, deps.config);
+        await requireActiveUser(request, reply);
       }
     },
     async (request) => {
@@ -207,7 +223,10 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
     "/admin/users",
     {
       preHandler: async (request, reply) => {
-        await requireAuth(request, reply, deps.config);
+        await requireActiveUser(request, reply);
+        if (reply.sent) {
+          return;
+        }
         await requireAdmin(request, reply);
       }
     },
@@ -230,11 +249,50 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
     "/admin/users",
     {
       preHandler: async (request, reply) => {
-        await requireAuth(request, reply, deps.config);
+        await requireActiveUser(request, reply);
+        if (reply.sent) {
+          return;
+        }
         await requireAdmin(request, reply);
       }
     },
     async () => ({ users: deps.users.list() })
+  );
+
+  app.patch(
+    "/admin/users/:userId/disabled",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+        if (reply.sent) {
+          return;
+        }
+        await requireAdmin(request, reply);
+      }
+    },
+    async (request, reply) => {
+      const params = z
+        .object({ userId: z.string().uuid() })
+        .parse(request.params);
+      const body = updateUserDisabledRequestSchema.parse(request.body);
+
+      if (params.userId === request.auth.userId && body.disabled) {
+        return error(
+          reply,
+          400,
+          "cannot_disable_self",
+          "Admins cannot disable their own account"
+        );
+      }
+
+      const user = deps.users.setDisabled(params.userId, body.disabled);
+
+      if (!user) {
+        return error(reply, 404, "not_found", "User not found");
+      }
+
+      return { user };
+    }
   );
 
   return app;

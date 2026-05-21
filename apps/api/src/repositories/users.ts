@@ -86,4 +86,12 @@ export class UserRepository {
       .all() as UserRow[];
     return rows.map(mapUser);
   }
+
+  setDisabled(id: string, disabled: boolean): PublicUser | null {
+    this.db
+      .prepare("UPDATE users SET disabled = @disabled WHERE id = @id")
+      .run({ id, disabled: disabled ? 1 : 0 });
+
+    return this.findById(id);
+  }
 }

@@ -33,6 +33,18 @@ export const createUserRequestSchema = z.object({
 });
 export type CreateUserRequest = z.infer<typeof createUserRequestSchema>;
 
+export const updateUserDisabledRequestSchema = z.object({
+  disabled: z.boolean()
+});
+export type UpdateUserDisabledRequest = z.infer<
+  typeof updateUserDisabledRequestSchema
+>;
+
+export const userListResponseSchema = z.object({
+  users: z.array(publicUserSchema)
+});
+export type UserListResponse = z.infer<typeof userListResponseSchema>;
+
 export const monitorStatusSchema = z.enum(["unknown", "up", "down", "paused"]);
 export type MonitorStatus = z.infer<typeof monitorStatusSchema>;
 

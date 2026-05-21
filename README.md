@@ -5,7 +5,7 @@ initial product scope is intentionally private and narrow: log in, add HTTPS
 URLs, check that they return HTTP `200`, track history over time, and alert the
 owner when something changes state.
 
-The current repository is in Milestone 1: project foundation.
+The current repository is in Milestone 2: auth and user management.
 
 ## Project Shape
 
@@ -87,6 +87,7 @@ Current automated coverage includes:
 
 - Shared monitor state transition tests.
 - API login and monitor creation tests using an in-memory SQLite database.
+- Admin user-management tests using an in-memory SQLite database.
 - Worker tick boundary tests.
 
 ## Auth
@@ -117,6 +118,8 @@ Implemented:
 - SQLite repository boundary.
 - Bootstrap admin.
 - JWT login and `/auth/me`.
+- Admin user list/create/enable/disable endpoints.
+- Basic account panel and admin user-management panel.
 - Basic monitor create/list endpoints.
 - Worker process foundation.
 - Lint, format, typecheck, test, and build scripts.
@@ -128,6 +131,6 @@ Not implemented yet:
 - Incident creation/resolution.
 - Notification delivery.
 - Uptime reports and charts.
-- Admin management screens.
+- Admin diagnostics and notification settings screens.
 
 See `docs/PRODUCT_REQUIREMENTS.md` for the product plan and milestone sequence.

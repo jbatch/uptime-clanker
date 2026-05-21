@@ -83,4 +83,56 @@ describe("api app", () => {
       status: "unknown"
     });
   });
+
+  it("lets an admin create and disable a trusted user", async () => {
+    const { app } = await testApp();
+    const login = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        email: "admin@example.com",
+        password: "correct horse battery staple"
+      }
+    });
+    const token = login.json().token as string;
+
+    const createResponse = await app.inject({
+      method: "POST",
+      url: "/admin/users",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        email: "trusted@example.com",
+        name: "Trusted User",
+        password: "another correct horse",
+        role: "user"
+      }
+    });
+
+    expect(createResponse.statusCode).toBe(200);
+    const user = createResponse.json().user as { id: string };
+
+    const disableResponse = await app.inject({
+      method: "PATCH",
+      url: `/admin/users/${user.id}/disabled`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { disabled: true }
+    });
+
+    expect(disableResponse.statusCode).toBe(200);
+    expect(disableResponse.json().user).toMatchObject({
+      email: "trusted@example.com",
+      disabled: true
+    });
+
+    const userLogin = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        email: "trusted@example.com",
+        password: "another correct horse"
+      }
+    });
+
+    expect(userLogin.statusCode).toBe(401);
+  });
 });

@@ -1,10 +1,13 @@
 import {
   loginResponseSchema,
+  userListResponseSchema,
   type CreateMonitorRequest,
+  type CreateUserRequest,
   type LoginRequest,
   type LoginResponse,
   type Monitor,
-  type PublicUser
+  type PublicUser,
+  type UpdateUserDisabledRequest
 } from "@uptime-clanker/shared";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:4000";
@@ -73,4 +76,37 @@ export async function createMonitor(
     body: JSON.stringify(input)
   });
   return response.monitor;
+}
+
+export async function listUsers(token: string): Promise<PublicUser[]> {
+  const response = await request<unknown>("/admin/users", { token });
+  return userListResponseSchema.parse(response).users;
+}
+
+export async function createUser(
+  token: string,
+  input: CreateUserRequest
+): Promise<PublicUser> {
+  const response = await request<{ user: PublicUser }>("/admin/users", {
+    method: "POST",
+    token,
+    body: JSON.stringify(input)
+  });
+  return response.user;
+}
+
+export async function setUserDisabled(
+  token: string,
+  userId: string,
+  input: UpdateUserDisabledRequest
+): Promise<PublicUser> {
+  const response = await request<{ user: PublicUser }>(
+    `/admin/users/${userId}/disabled`,
+    {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(input)
+    }
+  );
+  return response.user;
 }

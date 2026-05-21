@@ -1,15 +1,31 @@
 import type {
   CreateMonitorRequest,
+  CreateUserRequest,
   Monitor,
   PublicUser
 } from "@uptime-clanker/shared";
-import { Activity, LogOut, Plus, ShieldCheck } from "lucide-react";
+import {
+  Activity,
+  LogOut,
+  Plus,
+  ShieldCheck,
+  UserCog,
+  Users
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
 import { Button } from "./components/Button.js";
 import { Card } from "./components/Card.js";
-import { createMonitor, getMe, listMonitors, login } from "./lib/api.js";
+import {
+  createMonitor,
+  createUser,
+  getMe,
+  listMonitors,
+  listUsers,
+  login,
+  setUserDisabled
+} from "./lib/api.js";
 
 const tokenStorageKey = "uptime-clanker-token";
 
@@ -18,6 +34,7 @@ export function App() {
     localStorage.getItem(tokenStorageKey)
   );
   const [user, setUser] = useState<PublicUser | null>(null);
+  const [users, setUsers] = useState<PublicUser[]>([]);
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -31,7 +48,11 @@ export function App() {
       getMe(currentToken),
       listMonitors(currentToken)
     ]);
+    const nextUsers =
+      nextUser.role === "admin" ? await listUsers(currentToken) : [];
+
     setUser(nextUser);
+    setUsers(nextUsers);
     setMonitors(nextMonitors);
   }
 
@@ -39,6 +60,9 @@ export function App() {
     refresh().catch(() => {
       localStorage.removeItem(tokenStorageKey);
       setToken(null);
+      setUser(null);
+      setUsers([]);
+      setMonitors([]);
     });
   }, []);
 
@@ -108,10 +132,60 @@ export function App() {
     }
   }
 
+  async function handleCreateUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!token) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    const formData = new FormData(event.currentTarget);
+    const input: CreateUserRequest = {
+      email: String(formData.get("email")),
+      name: String(formData.get("name")),
+      password: String(formData.get("password")),
+      role: String(formData.get("role")) === "admin" ? "admin" : "user"
+    };
+
+    try {
+      await createUser(token, input);
+      event.currentTarget.reset();
+      await refresh(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create user");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSetUserDisabled(targetUser: PublicUser) {
+    if (!token) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      await setUserDisabled(token, targetUser.id, {
+        disabled: !targetUser.disabled
+      });
+      await refresh(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update user");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function handleLogout() {
     localStorage.removeItem(tokenStorageKey);
     setToken(null);
     setUser(null);
+    setUsers([]);
     setMonitors([]);
   }
 
@@ -245,7 +319,30 @@ export function App() {
           </Card>
         </section>
 
-        <aside>
+        <aside className="space-y-6">
+          <Card>
+            <div className="mb-4 flex items-center gap-2">
+              <UserCog size={18} aria-hidden="true" />
+              <h2 className="text-lg font-semibold">Account</h2>
+            </div>
+            <div className="space-y-2 text-sm">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-slate-600">Name</span>
+                <span className="font-medium">{user.name}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-slate-600">Role</span>
+                <span className="font-medium capitalize">{user.role}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-slate-600">Status</span>
+                <span className="font-medium">
+                  {user.disabled ? "Disabled" : "Active"}
+                </span>
+              </div>
+            </div>
+          </Card>
+
           <Card>
             <div className="mb-4 flex items-center gap-2">
               <Plus size={18} aria-hidden="true" />
@@ -289,6 +386,88 @@ export function App() {
               </Button>
             </form>
           </Card>
+
+          {user.role === "admin" && (
+            <Card>
+              <div className="mb-4 flex items-center gap-2">
+                <Users size={18} aria-hidden="true" />
+                <h2 className="text-lg font-semibold">Users</h2>
+              </div>
+              <form className="mb-5 space-y-4" onSubmit={handleCreateUser}>
+                <label className="block">
+                  <span className="text-sm font-medium">Name</span>
+                  <input
+                    className="mt-1 h-10 w-full rounded-md border border-line px-3"
+                    name="name"
+                    required
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-medium">Email</span>
+                  <input
+                    className="mt-1 h-10 w-full rounded-md border border-line px-3"
+                    name="email"
+                    type="email"
+                    required
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-medium">
+                    Temporary password
+                  </span>
+                  <input
+                    className="mt-1 h-10 w-full rounded-md border border-line px-3"
+                    name="password"
+                    type="password"
+                    minLength={12}
+                    required
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-medium">Role</span>
+                  <select
+                    className="mt-1 h-10 w-full rounded-md border border-line px-3"
+                    name="role"
+                    defaultValue="user"
+                  >
+                    <option value="user">User</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </label>
+                <Button className="w-full" disabled={loading} type="submit">
+                  Create user
+                </Button>
+              </form>
+
+              <div className="space-y-3">
+                {users.map((managedUser) => (
+                  <div
+                    className="rounded-md border border-line p-3 text-sm"
+                    key={managedUser.id}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-medium">{managedUser.name}</p>
+                        <p className="text-slate-600">{managedUser.email}</p>
+                        <p className="mt-1 capitalize text-slate-600">
+                          {managedUser.role} ·{" "}
+                          {managedUser.disabled ? "disabled" : "active"}
+                        </p>
+                      </div>
+                      <Button
+                        disabled={loading || managedUser.id === user.id}
+                        onClick={() => handleSetUserDisabled(managedUser)}
+                        type="button"
+                        variant="secondary"
+                      >
+                        {managedUser.disabled ? "Enable" : "Disable"}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
         </aside>
       </div>
     </main>
