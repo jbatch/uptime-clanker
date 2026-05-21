@@ -128,10 +128,11 @@ export function App() {
       return;
     }
 
+    const form = event.currentTarget;
     setLoading(true);
     setError(null);
 
-    const formData = new FormData(event.currentTarget);
+    const formData = new FormData(form);
     const input: CreateMonitorRequest = {
       name: String(formData.get("name")),
       url: String(formData.get("url")),
@@ -150,7 +151,7 @@ export function App() {
       } else {
         await createMonitor(token, input);
       }
-      event.currentTarget.reset();
+      form.reset();
       await refresh(token);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save monitor");
@@ -208,10 +209,11 @@ export function App() {
       return;
     }
 
+    const form = event.currentTarget;
     setLoading(true);
     setError(null);
 
-    const formData = new FormData(event.currentTarget);
+    const formData = new FormData(form);
     const input: CreateUserRequest = {
       email: String(formData.get("email")),
       name: String(formData.get("name")),
@@ -221,7 +223,7 @@ export function App() {
 
     try {
       await createUser(token, input);
-      event.currentTarget.reset();
+      form.reset();
       await refresh(token);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create user");
