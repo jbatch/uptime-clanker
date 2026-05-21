@@ -1,5 +1,6 @@
 import {
   migrate,
+  DiagnosticsRepository,
   MonitorRepository,
   NotificationRepository,
   openDatabase,
@@ -16,6 +17,7 @@ migrate(db);
 const users = new UserRepository(db);
 const monitors = new MonitorRepository(db);
 const notifications = new NotificationRepository(db);
+const diagnostics = new DiagnosticsRepository(db);
 
 await ensureBootstrapAdmin({
   users,
@@ -23,6 +25,12 @@ await ensureBootstrapAdmin({
   adminPassword: config.adminPassword
 });
 
-const app = await createApp({ config, users, monitors, notifications });
+const app = await createApp({
+  config,
+  users,
+  monitors,
+  notifications,
+  diagnostics
+});
 
 await app.listen({ host: config.host, port: config.port });

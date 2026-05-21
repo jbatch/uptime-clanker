@@ -11,6 +11,7 @@ import {
   type PublicUser
 } from "@uptime-clanker/shared";
 import type {
+  DiagnosticsRepository,
   MonitorRepository,
   NotificationRepository,
   UserRepository
@@ -35,6 +36,7 @@ type Dependencies = {
   users: UserRepository;
   monitors: MonitorRepository;
   notifications: NotificationRepository;
+  diagnostics: DiagnosticsRepository;
 };
 
 declare module "fastify" {
@@ -499,6 +501,24 @@ export async function createApp(deps: Dependencies): Promise<FastifyInstance> {
 
       return { user };
     }
+  );
+
+  app.get(
+    "/admin/diagnostics",
+    {
+      preHandler: async (request, reply) => {
+        await requireActiveUser(request, reply);
+        if (reply.sent) {
+          return;
+        }
+        await requireAdmin(request, reply);
+      }
+    },
+    async () => ({
+      diagnostics: deps.diagnostics.getAdminDiagnostics({
+        appVersion: deps.config.appVersion
+      })
+    })
   );
 
   return app;

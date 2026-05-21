@@ -245,6 +245,18 @@ export type NotificationDeliveriesResponse = z.infer<
   typeof notificationDeliveriesResponseSchema
 >;
 
+export const adminDiagnosticsSchema = z.object({
+  appVersion: z.string(),
+  databaseReachable: z.boolean(),
+  schedulerStatus: z.enum(["ok", "stale", "unknown"]),
+  workerStatus: z.enum(["ok", "stale", "unknown"]),
+  lastSchedulerTickAt: z.string().datetime().nullable(),
+  lastWorkerTickAt: z.string().datetime().nullable(),
+  lastCompletedCheckAt: z.string().datetime().nullable(),
+  failedNotificationsLast24h: z.number().int()
+});
+export type AdminDiagnostics = z.infer<typeof adminDiagnosticsSchema>;
+
 export const healthResponseSchema = z.object({
   ok: z.boolean(),
   service: z.literal("uptime-clanker-api"),

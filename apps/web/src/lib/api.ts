@@ -5,6 +5,7 @@ import {
   notificationDeliveriesResponseSchema,
   notificationSettingsResponseSchema,
   userListResponseSchema,
+  type AdminDiagnostics,
   type CreateMonitorRequest,
   type Incident,
   type CreateUserRequest,
@@ -189,6 +190,18 @@ export async function listNotificationDeliveries(
     token
   });
   return notificationDeliveriesResponseSchema.parse(response).deliveries;
+}
+
+export async function getAdminDiagnostics(
+  token: string
+): Promise<AdminDiagnostics> {
+  const response = await request<{ diagnostics: AdminDiagnostics }>(
+    "/admin/diagnostics",
+    {
+      token
+    }
+  );
+  return response.diagnostics;
 }
 
 export async function listUsers(token: string): Promise<PublicUser[]> {

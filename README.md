@@ -5,7 +5,7 @@ initial product scope is intentionally private and narrow: log in, add HTTPS
 URLs, check that they return HTTP `200`, track history over time, and alert the
 owner when something changes state.
 
-The current repository is in Milestone 5: notifications.
+The current repository is in Milestone 6: admin and deployment.
 
 ## Project Shape
 
@@ -133,11 +133,14 @@ Implemented:
   a response time chart.
 - Per-user email, Slack, and Signal notification settings.
 - Worker notification dispatch on down/recovered transitions with delivery logs.
+- Admin diagnostics for database reachability, worker heartbeat, last check, and
+  failed alerts.
+- Dockerfile and Docker Compose example for a small self-hosted deployment.
 - Lint, format, typecheck, test, and build scripts.
 
 Not implemented yet:
 
-- Admin diagnostics and instance-level provider settings screens.
+- Instance-level provider settings screens.
 - Real-world provider smoke testing for email, Slack, and Signal credentials.
 
 ## Notifications
@@ -154,5 +157,23 @@ Provider configuration:
 - Slack uses each user's incoming webhook URL.
 - Signal posts to `SIGNAL_ENDPOINT` with optional bearer token
   `SIGNAL_TOKEN`; the user's Signal recipient is sent in the JSON body.
+
+## Deployment
+
+Build and run the production example:
+
+```sh
+docker compose up --build
+```
+
+Compose starts three services:
+
+- `api` on `http://localhost:4000`.
+- `web` on `http://localhost:4173`.
+- `worker` sharing the same SQLite volume as the API.
+
+SQLite data is stored in the named `uptime-data` Docker volume at
+`/data/uptime-clanker.sqlite` inside the containers. Back up that file or the
+volume before upgrades.
 
 See `docs/PRODUCT_REQUIREMENTS.md` for the product plan and milestone sequence.

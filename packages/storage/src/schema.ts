@@ -93,6 +93,14 @@ export function migrate(db: DatabaseConnection): void {
       error_message TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS worker_heartbeats (
+      id TEXT PRIMARY KEY,
+      scheduler_tick_at TEXT NOT NULL,
+      worker_tick_at TEXT NOT NULL,
+      due_monitor_count INTEGER NOT NULL,
+      checked_monitor_count INTEGER NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS monitors_owner_user_id_idx
       ON monitors(owner_user_id);
 
@@ -111,6 +119,9 @@ export function migrate(db: DatabaseConnection): void {
 
     CREATE INDEX IF NOT EXISTS notification_deliveries_status_attempted_idx
       ON notification_deliveries(status, attempted_at DESC);
+
+    CREATE INDEX IF NOT EXISTS worker_heartbeats_worker_tick_idx
+      ON worker_heartbeats(worker_tick_at DESC);
   `);
 
   if (!columnExists(db, "monitors", "deleted_at")) {

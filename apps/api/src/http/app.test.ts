@@ -1,5 +1,6 @@
 import {
   migrate,
+  DiagnosticsRepository,
   MonitorRepository,
   NotificationRepository,
   openDatabase,
@@ -23,14 +24,21 @@ async function testApp() {
   const users = new UserRepository(db);
   const monitors = new MonitorRepository(db);
   const notifications = new NotificationRepository(db);
+  const diagnostics = new DiagnosticsRepository(db);
   await ensureBootstrapAdmin({
     users,
     adminEmail: config.adminEmail,
     adminPassword: config.adminPassword
   });
-  const app = await createApp({ config, users, monitors, notifications });
+  const app = await createApp({
+    config,
+    users,
+    monitors,
+    notifications,
+    diagnostics
+  });
 
-  return { app, monitors, notifications };
+  return { app, monitors, notifications, diagnostics };
 }
 
 describe("api app", () => {
@@ -336,6 +344,40 @@ describe("api app", () => {
         errorMessage: "SMTP host and from address are required"
       })
     ]);
+  });
+
+  it("returns admin diagnostics", async () => {
+    const { app, diagnostics } = await testApp();
+    const login = await app.inject({
+      method: "POST",
+      url: "/auth/login",
+      payload: {
+        email: "admin@example.com",
+        password: "correct horse battery staple"
+      }
+    });
+    const token = login.json().token as string;
+    diagnostics.recordWorkerHeartbeat({
+      schedulerTickAt: new Date().toISOString(),
+      workerTickAt: new Date().toISOString(),
+      dueMonitorCount: 0,
+      checkedMonitorCount: 0
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/admin/diagnostics",
+      headers: { authorization: `Bearer ${token}` }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().diagnostics).toMatchObject({
+      appVersion: "0.1.0",
+      databaseReachable: true,
+      schedulerStatus: "ok",
+      workerStatus: "ok",
+      failedNotificationsLast24h: 0
+    });
   });
 
   it("lets an admin create and disable a trusted user", async () => {

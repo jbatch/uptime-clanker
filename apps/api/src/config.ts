@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 loadEnv({ path: fileURLToPath(new URL("../../../.env", import.meta.url)) });
 
 export type ApiConfig = {
+  appVersion: string;
   host: string;
   port: number;
   databasePath: string;
@@ -28,6 +29,7 @@ function readWebOrigins(): string[] {
 
 export function readConfig(): ApiConfig {
   return {
+    appVersion: process.env.APP_VERSION ?? "0.1.0",
     host: process.env.API_HOST ?? "127.0.0.1",
     port: Number.parseInt(process.env.API_PORT ?? "4000", 10),
     databasePath:

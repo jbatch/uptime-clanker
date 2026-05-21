@@ -1,5 +1,6 @@
 import {
   migrate,
+  DiagnosticsRepository,
   MonitorRepository,
   NotificationRepository,
   openDatabase
@@ -14,6 +15,7 @@ const db = openDatabase(config.databasePath);
 migrate(db);
 const monitors = new MonitorRepository(db);
 const notifications = new NotificationRepository(db);
+const diagnostics = new DiagnosticsRepository(db);
 const notificationDispatcher = createNotificationDispatcher({
   notifications,
   config
@@ -26,6 +28,12 @@ async function tick() {
     new Date(),
     notificationDispatcher
   );
+  diagnostics.recordWorkerHeartbeat({
+    schedulerTickAt: result.checkedAt,
+    workerTickAt: new Date().toISOString(),
+    dueMonitorCount: result.dueMonitorCount,
+    checkedMonitorCount: result.checkedMonitorCount
+  });
   console.log(
     `[worker] ${result.checkedAt}: checked ${result.checkedMonitorCount}/${result.dueMonitorCount} due monitor(s)`
   );

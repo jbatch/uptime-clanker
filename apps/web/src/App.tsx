@@ -1,4 +1,5 @@
 import type {
+  AdminDiagnostics,
   CreateMonitorRequest,
   CreateUserRequest,
   Incident,
@@ -28,6 +29,7 @@ import {
   createMonitor,
   createUser,
   deleteMonitor,
+  getAdminDiagnostics,
   getMonitorDetail,
   getMe,
   getNotificationSettings,
@@ -128,6 +130,8 @@ export function App() {
   const [notificationDeliveries, setNotificationDeliveries] = useState<
     NotificationDelivery[]
   >([]);
+  const [adminDiagnostics, setAdminDiagnostics] =
+    useState<AdminDiagnostics | null>(null);
   const [editingMonitor, setEditingMonitor] = useState<Monitor | null>(null);
   const [selectedMonitorId, setSelectedMonitorId] = useState<string | null>(
     null
@@ -150,14 +154,20 @@ export function App() {
       getNotificationSettings(currentToken),
       listNotificationDeliveries(currentToken)
     ]);
-    const nextUsers =
-      nextUser.role === "admin" ? await listUsers(currentToken) : [];
+    const [nextUsers, nextDiagnostics] =
+      nextUser.role === "admin"
+        ? await Promise.all([
+            listUsers(currentToken),
+            getAdminDiagnostics(currentToken)
+          ])
+        : [[], null];
 
     setUser(nextUser);
     setUsers(nextUsers);
     setMonitors(nextMonitors);
     setNotificationSettings(nextNotificationSettings);
     setNotificationDeliveries(nextDeliveries);
+    setAdminDiagnostics(nextDiagnostics);
   }
 
   useEffect(() => {
@@ -169,6 +179,7 @@ export function App() {
       setMonitors([]);
       setNotificationSettings(null);
       setNotificationDeliveries([]);
+      setAdminDiagnostics(null);
     });
   }, []);
 
@@ -206,6 +217,10 @@ export function App() {
   );
   const openIncidents = selectedDetail?.incidents.filter(
     (incident) => incident.status === "open"
+  );
+  const userNamesById = useMemo(
+    () => new Map(users.map((managedUser) => [managedUser.id, managedUser])),
+    [users]
   );
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -404,6 +419,7 @@ export function App() {
     setMonitors([]);
     setNotificationSettings(null);
     setNotificationDeliveries([]);
+    setAdminDiagnostics(null);
     setEditingMonitor(null);
     setSelectedMonitorId(null);
     setSelectedChecks([]);
@@ -516,6 +532,13 @@ export function App() {
                       <td className="px-4 py-3">
                         <p className="font-medium">{monitor.name}</p>
                         <p className="text-slate-600">{monitor.url}</p>
+                        {user.role === "admin" && (
+                          <p className="text-slate-600">
+                            Owner:{" "}
+                            {userNamesById.get(monitor.ownerUserId)?.email ??
+                              monitor.ownerUserId}
+                          </p>
+                        )}
                       </td>
                       <td className="px-4 py-3 capitalize">{monitor.status}</td>
                       <td className="px-4 py-3">
@@ -913,85 +936,127 @@ export function App() {
           )}
 
           {user.role === "admin" && (
-            <Card>
-              <div className="mb-4 flex items-center gap-2">
-                <Users size={18} aria-hidden="true" />
-                <h2 className="text-lg font-semibold">Users</h2>
-              </div>
-              <form className="mb-5 space-y-4" onSubmit={handleCreateUser}>
-                <label className="block">
-                  <span className="text-sm font-medium">Name</span>
-                  <input
-                    className="mt-1 h-10 w-full rounded-md border border-line px-3"
-                    name="name"
-                    required
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-sm font-medium">Email</span>
-                  <input
-                    className="mt-1 h-10 w-full rounded-md border border-line px-3"
-                    name="email"
-                    type="email"
-                    required
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-sm font-medium">
-                    Temporary password
-                  </span>
-                  <input
-                    className="mt-1 h-10 w-full rounded-md border border-line px-3"
-                    name="password"
-                    type="password"
-                    minLength={12}
-                    required
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-sm font-medium">Role</span>
-                  <select
-                    className="mt-1 h-10 w-full rounded-md border border-line px-3"
-                    name="role"
-                    defaultValue="user"
-                  >
-                    <option value="user">User</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                </label>
-                <Button className="w-full" disabled={loading} type="submit">
-                  Create user
-                </Button>
-              </form>
-
-              <div className="space-y-3">
-                {users.map((managedUser) => (
-                  <div
-                    className="rounded-md border border-line p-3 text-sm"
-                    key={managedUser.id}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-medium">{managedUser.name}</p>
-                        <p className="text-slate-600">{managedUser.email}</p>
-                        <p className="mt-1 capitalize text-slate-600">
-                          {managedUser.role} ·{" "}
-                          {managedUser.disabled ? "disabled" : "active"}
-                        </p>
-                      </div>
-                      <Button
-                        disabled={loading || managedUser.id === user.id}
-                        onClick={() => handleSetUserDisabled(managedUser)}
-                        type="button"
-                        variant="secondary"
-                      >
-                        {managedUser.disabled ? "Enable" : "Disable"}
-                      </Button>
-                    </div>
+            <>
+              {adminDiagnostics && (
+                <Card>
+                  <div className="mb-4 flex items-center gap-2">
+                    <Activity size={18} aria-hidden="true" />
+                    <h2 className="text-lg font-semibold">Diagnostics</h2>
                   </div>
-                ))}
-              </div>
-            </Card>
+                  <div className="space-y-2 text-sm">
+                    {[
+                      ["Version", adminDiagnostics.appVersion],
+                      [
+                        "Database",
+                        adminDiagnostics.databaseReachable
+                          ? "reachable"
+                          : "unreachable"
+                      ],
+                      ["Scheduler", adminDiagnostics.schedulerStatus],
+                      ["Worker", adminDiagnostics.workerStatus],
+                      [
+                        "Last check",
+                        formatDateTime(adminDiagnostics.lastCompletedCheckAt)
+                      ],
+                      [
+                        "Failed alerts 24h",
+                        String(adminDiagnostics.failedNotificationsLast24h)
+                      ]
+                    ].map(([label, value]) => (
+                      <div
+                        className="flex items-center justify-between gap-4"
+                        key={label}
+                      >
+                        <span className="text-slate-600">{label}</span>
+                        <span className="font-medium">{value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              )}
+
+              <Card>
+                <div className="mb-4 flex items-center gap-2">
+                  <Users size={18} aria-hidden="true" />
+                  <h2 className="text-lg font-semibold">Users</h2>
+                </div>
+                <form className="mb-5 space-y-4" onSubmit={handleCreateUser}>
+                  <label className="block">
+                    <span className="text-sm font-medium">Name</span>
+                    <input
+                      className="mt-1 h-10 w-full rounded-md border border-line px-3"
+                      name="name"
+                      required
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-sm font-medium">Email</span>
+                    <input
+                      className="mt-1 h-10 w-full rounded-md border border-line px-3"
+                      name="email"
+                      type="email"
+                      required
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-sm font-medium">
+                      Temporary password
+                    </span>
+                    <input
+                      className="mt-1 h-10 w-full rounded-md border border-line px-3"
+                      name="password"
+                      type="password"
+                      minLength={12}
+                      required
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-sm font-medium">Role</span>
+                    <select
+                      className="mt-1 h-10 w-full rounded-md border border-line px-3"
+                      name="role"
+                      defaultValue="user"
+                    >
+                      <option value="user">User</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  </label>
+                  <Button className="w-full" disabled={loading} type="submit">
+                    Create user
+                  </Button>
+                </form>
+
+                <div className="space-y-3">
+                  {users.map((managedUser) => (
+                    <div
+                      className="rounded-md border border-line p-3 text-sm"
+                      key={managedUser.id}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-medium">{managedUser.name}</p>
+                          <p className="text-slate-600">
+                            {managedUser.email}
+                          </p>
+                          <p className="mt-1 capitalize text-slate-600">
+                            {managedUser.role} ·{" "}
+                            {managedUser.disabled ? "disabled" : "active"}
+                          </p>
+                        </div>
+                        <Button
+                          disabled={loading || managedUser.id === user.id}
+                          onClick={() => handleSetUserDisabled(managedUser)}
+                          type="button"
+                          variant="secondary"
+                        >
+                          {managedUser.disabled ? "Enable" : "Disable"}
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </>
           )}
         </aside>
       </div>
